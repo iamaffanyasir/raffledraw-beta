@@ -1,6 +1,6 @@
 # Lucky Raffle Draw (three.js)
 
-A 3D raffle game: a glass jar full of folded tickets. Press **DRAW**, the camera zooms in, the tickets shuffle, one ticket levitates out of the jar, flies to the screen, unfolds, and shows the prize.
+A 3D raffle game: a glass box full of folded tickets. Press **DRAW**, the camera zooms in, the tickets shuffle, one ticket levitates out of the box, flies to the screen, unfolds, and shows the prize.
 
 ## Run it
 Double-click `start.bat`, or run `node server.js` and open http://localhost:8080.
@@ -12,7 +12,7 @@ Everything (three.js, textures, fonts) is stored locally, so no internet is need
 - ⚙ (bottom-right): prize stock, recent winners, and stock reset.
 
 ## Prizes
-Edit `prizes.js`. Each prize's chance is its remaining quantity divided by all remaining prizes, like real tickets in a jar. Stock is saved in the browser, so a page refresh doesn't reset it. Editing the prize list resets the stock automatically.
+Edit `prizes.js`. Each prize's chance is its remaining quantity divided by all remaining prizes, like real tickets in a box. Stock is saved in the browser, so a page refresh doesn't reset it. Editing the prize list resets the stock automatically.
 
 ## Assets
 - three.js r170 (MIT)

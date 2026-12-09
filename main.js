@@ -161,7 +161,7 @@ for (const [color, x] of [[0xff4fd8, -6], [0x4fc3ff, 6]]) {
   scene.add(rim, rim.target);
 }
 const fill = new THREE.DirectionalLight(0xd9ccff, 0.5); fill.position.set(-4, 3, 7); scene.add(fill);
-const jarLight = new THREE.PointLight(0xff9de2, 0, 4, 1.2); jarLight.position.set(0, 1.0, 0); scene.add(jarLight);
+const jarLight = new THREE.PointLight(0xff9de2, 0, 4, 1.2); jarLight.position.set(0, 1.2, 0); scene.add(jarLight);
 const heroLight = new THREE.PointLight(0xffd27a, 0, 5, 1.2); scene.add(heroLight);
 
 // ------------------------------------------------------------------ stage
@@ -183,32 +183,62 @@ pedestal.position.y = -0.14 - 0.75; pedestal.receiveShadow = true; scene.add(ped
 const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x150b24, roughness: 0.35, metalness: 0.3 }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -1.64; floor.receiveShadow = true; scene.add(floor);
 
-// ------------------------------------------------------------------ glass jar
-const JAR_Y0 = 0.16;
-const PROFILE = [[0, 0], [0.85, 0], [1.0, 0.04], [1.08, 0.15], [1.12, 0.35], [1.12, 1.75], [1.06, 2.0], [0.92, 2.18], [0.8, 2.3], [0.78, 2.42]];
-function jarRadiusAt(y) {
-  for (let i = 1; i < PROFILE.length; i++) {
-    const [r0, y0] = PROFILE[i - 1], [r1, y1] = PROFILE[i];
-    if (y <= y1) return y1 === y0 ? r1 : lerp(r0, r1, clamp((y - y0) / (y1 - y0), 0, 1));
-  }
-  return PROFILE[PROFILE.length - 1][0];
-}
-const base = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.38, 0.16, 96), goldMat);
-base.position.y = 0.08; base.castShadow = base.receiveShadow = true; scene.add(base);
+// ------------------------------------------------------------------ glass box
+const BOX_Y0 = 0.3;          // bottom of the glass box (top of the plinth)
+const HB = 1.1;              // half width / depth of the box
+const BH = 2.1;              // box height
+const BOX_TOP = BOX_Y0 + BH;
+const HOLE_R = 0.5;          // round opening in the lid
+
+const plinth = new THREE.Mesh(new THREE.BoxGeometry(2 * HB + 0.3, BOX_Y0, 2 * HB + 0.3), goldMat);
+plinth.position.y = BOX_Y0 / 2; plinth.castShadow = plinth.receiveShadow = true; scene.add(plinth);
+const drawPlate = (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a1240'); gr.addColorStop(1, '#14081f');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#f2c46a'; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20);
+  g.fillStyle = '#f7d77f'; g.font = '700 64px Cinzel'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = '14px';
+  g.fillText('★ LUCKY DRAW ★', w / 2, h / 2 + 4);
+};
+const plateTex = canvasTex(1024, 128, drawPlate);
+const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.2125), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4, metalness: 0.3 }));
+plate.position.set(0, BOX_Y0 / 2, HB + 0.151); scene.add(plate);
+
 const glassMat = new THREE.MeshPhysicalMaterial({
-  color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 1, thickness: 0.12, ior: 1.45,
+  color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 1, thickness: 0.06, ior: 1.45,
   clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.0, side: THREE.DoubleSide,
   attenuationColor: new THREE.Color(0xdff3ff), attenuationDistance: 3,
 });
-const jar = new THREE.Mesh(new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 96), glassMat);
-jar.position.y = JAR_Y0; scene.add(jar);
-const rim = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.05, 16, 96), goldMat);
-rim.rotation.x = Math.PI / 2; rim.position.y = JAR_Y0 + 2.42; scene.add(rim);
-const band = new THREE.Mesh(new THREE.TorusGeometry(1.125, 0.022, 12, 128), goldMat);
-band.rotation.x = Math.PI / 2; band.position.y = JAR_Y0 + 0.36; scene.add(band);
+const T = 0.04; // glass thickness
+const boxGroup = new THREE.Group(); scene.add(boxGroup);
+const panel = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat); m.position.set(x, y, z); boxGroup.add(m); };
+panel(2 * HB, BH, T, 0, BOX_Y0 + BH / 2, HB);   // front
+panel(2 * HB, BH, T, 0, BOX_Y0 + BH / 2, -HB);  // back
+panel(T, BH, 2 * HB, HB, BOX_Y0 + BH / 2, 0);   // right
+panel(T, BH, 2 * HB, -HB, BOX_Y0 + BH / 2, 0);  // left
+// lid with a round opening
+const lidShape = new THREE.Shape();
+lidShape.moveTo(-HB, -HB); lidShape.lineTo(HB, -HB); lidShape.lineTo(HB, HB); lidShape.lineTo(-HB, HB); lidShape.closePath();
+const hole = new THREE.Path(); hole.absarc(0, 0, HOLE_R, 0, Math.PI * 2, true); lidShape.holes.push(hole);
+const lid = new THREE.Mesh(new THREE.ExtrudeGeometry(lidShape, { depth: T, bevelEnabled: false, curveSegments: 64 }), glassMat);
+lid.rotation.x = -Math.PI / 2; lid.position.y = BOX_TOP - T / 2; boxGroup.add(lid);
+// gold frame along every edge
+const bar = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), goldMat); m.position.set(x, y, z); m.castShadow = true; boxGroup.add(m); };
+const F = 0.07;
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(F, BH + F, F, sx * HB, BOX_Y0 + BH / 2, sz * HB);
+for (const y of [BOX_Y0 + F / 2, BOX_TOP]) {
+  for (const sz of [-1, 1]) bar(2 * HB + F, F, F, 0, y, sz * HB);
+  for (const sx of [-1, 1]) bar(F, F, 2 * HB + F, sx * HB, y, 0);
+}
+for (const sx of [-1, 1]) for (const sy of [BOX_Y0, BOX_TOP]) for (const sz of [-1, 1]) {
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 24, 16), goldMat);
+  knob.position.set(sx * HB, sy + (sy === BOX_Y0 ? 0.035 : 0), sz * HB); boxGroup.add(knob);
+}
+const rim = new THREE.Mesh(new THREE.TorusGeometry(HOLE_R, 0.04, 16, 96), goldMat);
+rim.rotation.x = Math.PI / 2; rim.position.y = BOX_TOP + 0.01; boxGroup.add(rim);
 
 // ------------------------------------------------------------------ ticket textures
-const TW = 1.6, TH = 1.1, TL = TH / 2, S0 = 0.2, FOLD = Math.PI * 0.9;
+const TW = 1.6, TH = 1.1, TL = TH / 2, S0 = 0.3, FOLD = Math.PI * 0.86;
 function ticketPath(g, w, h, notch, r) {
   g.beginPath(); g.moveTo(r, 0); g.lineTo(w - r, 0); g.quadraticCurveTo(w, 0, w, r);
   g.lineTo(w, h / 2 - notch); g.arc(w, h / 2, notch, -Math.PI / 2, Math.PI / 2, true);
@@ -318,29 +348,34 @@ const rays = new THREE.Group();
 const raysMesh = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: raysTex, color: 0xffd98a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
 rays.add(raysMesh); scene.add(rays);
 
-// ------------------------------------------------------------------ tickets inside the jar
+// ------------------------------------------------------------------ tickets inside the box
 function mergeGeos(geos) {
   const out = new THREE.BufferGeometry(), data = { position: [], normal: [], uv: [] };
   for (let geo of geos) { geo = geo.index ? geo.toNonIndexed() : geo; for (const k in data) data[k].push(...geo.attributes[k].array); }
   for (const k in data) out.setAttribute(k, new THREE.Float32BufferAttribute(data[k], k === 'uv' ? 2 : 3));
   return out;
 }
-const halfA = new THREE.PlaneGeometry(TW * S0, TL * S0); halfA.translate(0, -TL * S0 / 2, 0);
-const halfB = new THREE.PlaneGeometry(TW * S0, TL * S0); halfB.translate(0, TL * S0 / 2, 0);
+const halfA = new THREE.PlaneGeometry(TW * S0, TL * S0, 10, 3); halfA.translate(0, -TL * S0 / 2, 0);
+const halfB = new THREE.PlaneGeometry(TW * S0, TL * S0, 10, 3); halfB.translate(0, TL * S0 / 2, 0);
 for (const [geo, flip] of [[halfA, false], [halfB, true]]) {
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, flip ? 0.5 - 0.5 * uv.getY(i) : 0.5 * uv.getY(i));
+  const uv = geo.attributes.uv, pos = geo.attributes.position;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, flip ? 0.5 - 0.5 * uv.getY(i) : 0.5 * uv.getY(i));
+    const nx = pos.getX(i) / (TW * S0 / 2), ny = Math.abs(pos.getY(i)) / (TL * S0);
+    pos.setZ(i, (flip ? -1 : 1) * (0.035 * S0 * (1 - nx * nx) + 0.02 * S0 * ny * ny)); // gentle paper curl
+  }
+  geo.computeVertexNormals();
 }
 halfB.rotateX(FOLD);
 const TICKET_COLORS = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#9b5de5', '#3a86ff', '#ff006e', '#06d6a0', '#ffbe0b', '#fb5607', '#f15bb5', '#00bbf9'];
-const N = 80;
+const N = 60;
 const ticketMesh = new THREE.InstancedMesh(mergeGeos([halfA, halfB]),
   new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5, side: THREE.DoubleSide }), N);
 ticketMesh.castShadow = true; ticketMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(ticketMesh);
 const tickets = [];
 function placeTicket(tk) {
-  tk.r = Math.sqrt(Math.random()) * 0.8; tk.theta = rand(0, Math.PI * 2);
-  tk.baseY = JAR_Y0 + 0.14 + Math.pow(Math.random(), 1.6) * 0.75;
+  tk.r = Math.sqrt(Math.random()) * 0.95; tk.theta = rand(0, Math.PI * 2);
+  tk.baseY = BOX_Y0 + 0.12 + Math.pow(Math.random(), 1.4) * 0.7;
   tk.rx = rand(0, 6.28); tk.ry = rand(0, 6.28); tk.rz = rand(0, 6.28);
 }
 for (let i = 0; i < N; i++) {
@@ -357,9 +392,9 @@ function updateTickets(dt, t) {
     const tk = tickets[i];
     tk.theta += dt * mix * 2.4 * tk.speed;
     let y = tk.baseY + mix * tk.amp * Math.abs(Math.sin(t * tk.freq + tk.phase));
-    y = Math.min(y, JAR_Y0 + 2.05);
-    const r = Math.min(tk.r, jarRadiusAt(y - JAR_Y0) - 0.24);
-    tk.pos.set(r * Math.cos(tk.theta), y, r * Math.sin(tk.theta));
+    y = Math.min(y, BOX_TOP - 0.35);
+    const lim = HB - 0.3;
+    tk.pos.set(clamp(tk.r * Math.cos(tk.theta), -lim, lim), y, clamp(tk.r * Math.sin(tk.theta), -lim, lim));
     tk.rx += dt * mix * tk.sx * 2; tk.ry += dt * mix * tk.sy * 2; tk.rz += dt * mix * tk.sz * 2;
     const wob = 0.03 * Math.sin(t * 0.8 + tk.phase);
     tk.quat.setFromEuler(_e.set(tk.rx + wob, tk.ry, tk.rz - wob));
@@ -472,7 +507,7 @@ function renderAdmin() {
     return `<tr><td>${p.emoji} ${p.name}</td><td class="${left ? '' : 'out'}">${left}</td><td>${p.quantity}</td></tr>`;
   }).join('');
   const left = PRIZES.reduce((s, p) => s + state.remaining[p.name], 0);
-  $('adminMeta').textContent = `${state.draws} draws so far · ${left} prizes left in the jar`;
+  $('adminMeta').textContent = `${state.draws} draws so far · ${left} prizes left in the box`;
   $('historyList').innerHTML = state.history.slice(0, 50).map((h) => `<li>#${String(h.no).padStart(4, '0')} · ${h.time} · ${h.name}</li>`).join('') || '<li>No draws yet</li>';
 }
 renderAdmin();
@@ -493,7 +528,7 @@ async function startDraw() {
   $('resName').textContent = prize.name;
   setUI('busy');
 
-  // 1. zoom into the jar
+  // 1. zoom into the box
   sfx.click(); sfx.whoosh(1.6);
   tween(1.3, (e) => { cam.sway = 1 - e; });
   await camTo(CAM.close, 1.8);
@@ -503,7 +538,7 @@ async function startDraw() {
   tween(0.7, (e) => { mix = e; jarLight.intensity = e * 4; }, easeInCubic);
   await wait(2.3);
 
-  // 3. one ticket levitates out of the jar
+  // 3. one ticket levitates out of the box
   let best = 0;
   for (let i = 1; i < N; i++) if (tickets[i].pos.y > tickets[best].pos.y) best = i;
   hiddenIdx = best;
@@ -513,7 +548,7 @@ async function startDraw() {
   sfx.rumbleStop(); sfx.levitate(3.6);
   tween(1.2, (e) => { mix = 1 - e; jarLight.intensity = 4 * (1 - e); });
   trail = true;
-  const P0 = hero.position.clone(), P1 = V(P0.x * 0.3, JAR_Y0 + 1.6, P0.z * 0.3), P2 = V(0, JAR_Y0 + 2.35, 0), P3 = V(0, 3.45, 0);
+  const P0 = hero.position.clone(), P1 = V(P0.x * 0.3, BOX_Y0 + 1.5, P0.z * 0.3), P2 = V(0, BOX_TOP + 0.1, 0), P3 = V(0, 3.45, 0);
   const e0 = new THREE.Euler().setFromQuaternion(hero.quaternion);
   const spinEnd = e0.y + Math.PI * 4;
   const camP0 = cam.pos.clone(), camT0 = cam.target.clone();
@@ -632,6 +667,7 @@ function frame() {
 // ------------------------------------------------------------------ boot
 Promise.all([assetsReady, fontsReady]).then(() => {
   drawOuter(); outerTex.needsUpdate = true;
+  drawPlate(plateTex.image.getContext('2d'), 1024, 128); plateTex.needsUpdate = true;
   drawPrize(PRIZES[0], 0);
   hero.visible = true; applyCamera(); renderer.compile(scene, camera); hero.visible = false; // warm up shaders
   $('loader').classList.add('done');

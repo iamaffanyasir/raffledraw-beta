@@ -4,7 +4,7 @@
 //
 //  quantity : how many of this prize exist in the draw pool.
 //             The chance of drawing a prize = its remaining quantity
-//             divided by all remaining prizes (like real tickets in a jar).
+//             divided by all remaining prizes (like real tickets in a box).
 //  tier     : label shown above the prize name.
 //  color    : accent color for the tier label.
 //  emoji    : icon printed on the ticket.
