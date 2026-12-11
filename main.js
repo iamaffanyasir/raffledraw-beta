@@ -208,12 +208,14 @@ floor.rotation.x = -Math.PI / 2; floor.position.y = -1.64; floor.receiveShadow =
 
 // ------------------------------------------------------------------ glass box
 const BOX_Y0 = 0.3;          // bottom of the glass box (top of the plinth)
-const HB = 1.1;              // half width / depth of the box
-const BH = 2.1;              // box height
+const HX = 1.6;              // half width of the box
+const HZ = 0.95;             // half depth
+const BH = 1.9;              // box height (a cuboid: wider than it is deep or tall)
 const BOX_TOP = BOX_Y0 + BH;
 const HOLE_R = 0.5;          // round opening in the lid
 
-const plinth = new THREE.Mesh(new THREE.BoxGeometry(2 * HB + 0.3, BOX_Y0, 2 * HB + 0.3), frameMat);
+const plinthMat = new THREE.MeshStandardMaterial({ color: 0x0d2c49, metalness: 0.5, roughness: 0.4 });
+const plinth = new THREE.Mesh(new THREE.BoxGeometry(2 * HX + 0.3, BOX_Y0, 2 * HZ + 0.3), plinthMat);
 plinth.position.y = BOX_Y0 / 2; plinth.castShadow = plinth.receiveShadow = true; scene.add(plinth);
 const drawPlate = (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#124166'); gr.addColorStop(1, '#0d2c49');
@@ -228,7 +230,7 @@ const drawPlate = (g, w, h) => {
 };
 const plateTex = canvasTex(1024, 128, drawPlate);
 const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.2125), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4, metalness: 0.3 }));
-plate.position.set(0, BOX_Y0 / 2, HB + 0.151); scene.add(plate);
+plate.position.set(0, BOX_Y0 / 2, HZ + 0.151); scene.add(plate);
 
 const glassMat = new THREE.MeshPhysicalMaterial({
   color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 1, thickness: 0.06, ior: 1.45,
@@ -238,33 +240,36 @@ const glassMat = new THREE.MeshPhysicalMaterial({
 const T = 0.04; // glass thickness
 const boxGroup = new THREE.Group(); scene.add(boxGroup);
 const panel = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat); m.position.set(x, y, z); boxGroup.add(m); };
-panel(2 * HB, BH, T, 0, BOX_Y0 + BH / 2, HB);   // front
-panel(2 * HB, BH, T, 0, BOX_Y0 + BH / 2, -HB);  // back
-panel(T, BH, 2 * HB, HB, BOX_Y0 + BH / 2, 0);   // right
-panel(T, BH, 2 * HB, -HB, BOX_Y0 + BH / 2, 0);  // left
+panel(2 * HX, BH, T, 0, BOX_Y0 + BH / 2, HZ);   // front
+panel(2 * HX, BH, T, 0, BOX_Y0 + BH / 2, -HZ);  // back
+panel(T, BH, 2 * HZ, HX, BOX_Y0 + BH / 2, 0);   // right
+panel(T, BH, 2 * HZ, -HX, BOX_Y0 + BH / 2, 0);  // left
 // lid with a round opening
 const lidShape = new THREE.Shape();
-lidShape.moveTo(-HB, -HB); lidShape.lineTo(HB, -HB); lidShape.lineTo(HB, HB); lidShape.lineTo(-HB, HB); lidShape.closePath();
+lidShape.moveTo(-HX, -HZ); lidShape.lineTo(HX, -HZ); lidShape.lineTo(HX, HZ); lidShape.lineTo(-HX, HZ); lidShape.closePath();
 const hole = new THREE.Path(); hole.absarc(0, 0, HOLE_R, 0, Math.PI * 2, true); lidShape.holes.push(hole);
 const lid = new THREE.Mesh(new THREE.ExtrudeGeometry(lidShape, { depth: T, bevelEnabled: false, curveSegments: 64 }), glassMat);
 lid.rotation.x = -Math.PI / 2; lid.position.y = BOX_TOP - T / 2; boxGroup.add(lid);
 // gold frame along every edge
 const bar = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat); m.position.set(x, y, z); m.castShadow = true; boxGroup.add(m); };
 const F = 0.07;
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(F, BH + F, F, sx * HB, BOX_Y0 + BH / 2, sz * HB);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) bar(F, BH + F, F, sx * HX, BOX_Y0 + BH / 2, sz * HZ);
 for (const y of [BOX_Y0 + F / 2, BOX_TOP]) {
-  for (const sz of [-1, 1]) bar(2 * HB + F, F, F, 0, y, sz * HB);
-  for (const sx of [-1, 1]) bar(F, F, 2 * HB + F, sx * HB, y, 0);
+  for (const sz of [-1, 1]) bar(2 * HX + F, F, F, 0, y, sz * HZ);
+  for (const sx of [-1, 1]) bar(F, F, 2 * HZ + F, sx * HX, y, 0);
 }
 for (const sx of [-1, 1]) for (const sy of [BOX_Y0, BOX_TOP]) for (const sz of [-1, 1]) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 24, 16), frameMat);
-  knob.position.set(sx * HB, sy + (sy === BOX_Y0 ? 0.035 : 0), sz * HB); boxGroup.add(knob);
+  knob.position.set(sx * HX, sy + (sy === BOX_Y0 ? 0.035 : 0), sz * HZ); boxGroup.add(knob);
 }
 const rim = new THREE.Mesh(new THREE.TorusGeometry(HOLE_R, 0.04, 16, 96), frameMat);
 rim.rotation.x = Math.PI / 2; rim.position.y = BOX_TOP + 0.01; boxGroup.add(rim);
 
 // ------------------------------------------------------------------ ticket textures
-const TW = 1.6, TH = 1.1, TL = TH / 2, S0 = 0.3, FOLD = Math.PI * 0.86;
+// A coupon is a square of side S, folded in quarters into a square of side Q: first the right
+// half over the left (FOLD_V), then the top half down over the bottom (FOLD_H). It unfolds in
+// the opposite order. S0 is its size in the box.
+const S = 1.5, Q = S / 2, S0 = 0.34, FOLD_H = Math.PI * 0.88, FOLD_V = -Math.PI * 0.94;
 function ticketPath(g, w, h, cut, r) {
   g.beginPath(); g.moveTo(r, 0); g.lineTo(w - cut, 0); g.lineTo(w, cut);
   g.lineTo(w, h - r); g.quadraticCurveTo(w, h, w - r, h); g.lineTo(r, h); g.quadraticCurveTo(0, h, 0, h - r);
@@ -276,131 +281,164 @@ function setFont(g, weight, size, family, stretch = 'normal') {
   if ('fontStretch' in g) g.fontStretch = stretch;
 }
 
-const outerCanvas = document.createElement('canvas'); outerCanvas.width = 512; outerCanvas.height = 352;
+const outerCanvas = document.createElement('canvas'); outerCanvas.width = 512; outerCanvas.height = 512;
+/** The outside of a folded coupon: white card with the cut corner (tinted per coupon), the RHIC
+ *  mark in outline with its thread and dot, and LUCKY DRAW · RHIC 2026. */
 function drawOuter() {
-  const g = outerCanvas.getContext('2d'), w = 512, h = 352;
+  const g = outerCanvas.getContext('2d'), w = 512, h = 512;
   g.clearRect(0, 0, w, h);
-  ticketPath(g, w, h, 46, 12); g.save(); g.clip();
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
-  // the facet outline, faint, and the thread with its dot
-  g.strokeStyle = 'rgba(8,26,43,0.10)'; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(w * 0.5, 0); g.lineTo(w, h * 0.5); g.lineTo(w * 0.5, h); g.lineTo(0, h * 0.5); g.closePath(); g.stroke();
+  ticketPath(g, w, h, 64, 16); g.save(); g.clip();
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#eef4f7');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.save(); g.translate(20, 20); ticketPath(g, w - 40, h - 40, 52, 8); g.strokeStyle = 'rgba(8,26,43,0.22)'; g.lineWidth = 3; g.stroke(); g.restore();
+  // the mark, outlined, with the thread running into it from the left edge
+  const mw = 250, mh = mw * 120 / 170, mx = (w - mw) / 2 + 14, my = 92;
+  markPath(g, mx + 10, my + 10, mw, mh); g.strokeStyle = 'rgba(35,173,158,0.9)'; g.lineWidth = 4; g.stroke();
+  markPath(g, mx, my, mw, mh); g.fillStyle = 'rgba(8,26,43,0.08)'; g.fill(); g.strokeStyle = 'rgba(8,26,43,0.7)'; g.lineWidth = 6; g.stroke();
+  g.strokeStyle = 'rgba(8,26,43,0.7)'; g.lineWidth = 7; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(36, my + mh * 0.5); g.lineTo(mx + mw * 0.62, my + mh * 0.5); g.stroke();
+  g.fillStyle = 'rgba(8,26,43,0.85)'; g.beginPath(); g.arc(mx + mw * 0.62, my + mh * 0.5, 17, 0, 7); g.fill();
+  // words
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const cy of [h * 0.25, h * 0.75]) {
-    g.strokeStyle = 'rgba(8,26,43,0.45)'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(40, cy + 30); g.lineTo(150, cy + 30); g.stroke();
-    g.fillStyle = 'rgba(8,26,43,0.45)'; g.beginPath(); g.arc(150, cy + 30, 7, 0, 7); g.fill();
-    setFont(g, 800, 40, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '6px';
-    g.fillStyle = 'rgba(8,26,43,0.7)'; g.fillText('LUCKY DRAW', w / 2 + 30, cy - 8);
-    if ('letterSpacing' in g) g.letterSpacing = '0px';
-  }
+  setFont(g, 800, 54, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '4px';
+  g.fillStyle = 'rgba(8,26,43,0.85)'; g.fillText('LUCKY DRAW', w / 2, 368);
+  setFont(g, 600, 24, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '8px';
+  g.fillStyle = 'rgba(21,112,106,0.95)'; g.fillText('RHIC 2026', w / 2, 422);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  g.fillStyle = 'rgba(35,173,158,0.9)'; g.fillRect(w / 2 - 22, 446, 44, 4);
   g.restore();
 }
 const outerTex = new THREE.CanvasTexture(outerCanvas);
 outerTex.colorSpace = THREE.SRGBColorSpace; outerTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 drawOuter();
 
-const badgeCanvas = document.createElement('canvas'); badgeCanvas.width = 1280; badgeCanvas.height = 880;
+const badgeCanvas = document.createElement('canvas'); badgeCanvas.width = 1200; badgeCanvas.height = 1200;
 const badgeTex = new THREE.CanvasTexture(badgeCanvas);
 badgeTex.colorSpace = THREE.SRGBColorSpace; badgeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-/** d: a raffle_draws row. Drawn as the winner's badge, inside the ticket that unfolds:
- *  a white card with the website's cut corner, a role band, and its type and colours. */
+/** d: a raffle_draws row. Drawn as the winner's badge, on the inside of the coupon: a square
+ *  white card with the website's cut corner, a role band across the top, the initials in the
+ *  RHIC mark's shape, the name in the website's headline type, then the details. */
 function drawTicket(d) {
-  const winner = winnerName(d, settings.name_style);
+  const winner = winnerName(d, settings.name_style).toUpperCase();
   const role = roleLabel(d.role).toUpperCase();
   const color = roleColor(d.role);
   const designation = d.winner_designation || '';
   const company = settings.show_company ? (d.winner_company || '') : '';
   const country = (d.winner_country || '').toUpperCase();
-  const g = badgeCanvas.getContext('2d'), w = 1280, h = 880;
+  const g = badgeCanvas.getContext('2d'), w = 1200, h = 1200, cx = w / 2;
   const spacing = (px) => { if ('letterSpacing' in g) g.letterSpacing = px; };
   const fit = (text, weight, max, maxW, family = 'Inter', stretch = 'normal') => {
     let size = max + 2; do { size -= 2; setFont(g, weight, size, family, stretch); } while (g.measureText(text).width > maxW && size > 18);
     return size;
   };
   g.clearRect(0, 0, w, h);
-  ticketPath(g, w, h, 120, 28); g.save(); g.clip();
+  ticketPath(g, w, h, 150, 30); g.save(); g.clip();
   const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, RHIC.surface1);
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-  // role band
-  const bw = 250;
-  g.fillStyle = color; g.fillRect(0, 0, bw, h);
-  const sh = g.createLinearGradient(0, 0, bw, 0); sh.addColorStop(0, 'rgba(8,26,43,0.22)'); sh.addColorStop(1, 'rgba(255,255,255,0.06)');
-  g.fillStyle = sh; g.fillRect(0, 0, bw, h);
-  g.save(); g.translate(bw / 2 + 4, h / 2); g.rotate(-Math.PI / 2);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
-  spacing('10px'); fit(role, 800, 66, 720, 'Archivo', 'semi-expanded'); g.fillText(role, 0, -22);
-  spacing('6px'); g.globalAlpha = 0.8; setFont(g, 600, 28, 'Archivo', 'semi-expanded');
-  g.fillText(`NO. ${String(d.draw_no).padStart(4, '0')}`, 0, 46); g.globalAlpha = 1; spacing('0px');
-  g.restore();
+  // role band across the top
+  const bh = 170;
+  g.fillStyle = color; g.fillRect(0, 0, w, bh);
+  const sh = g.createLinearGradient(0, 0, w, 0); sh.addColorStop(0, 'rgba(8,26,43,0.2)'); sh.addColorStop(1, 'rgba(255,255,255,0.08)');
+  g.fillStyle = sh; g.fillRect(0, 0, w, bh);
+  g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
+  g.textAlign = 'left'; spacing('10px'); fit(role, 800, 60, 640, 'Archivo', 'semi-expanded'); g.fillText(role, 80, bh / 2 + 2);
+  g.textAlign = 'right'; spacing('6px'); g.globalAlpha = 0.85; setFont(g, 600, 30, 'Archivo', 'semi-expanded');
+  g.fillText(`NO. ${String(d.draw_no).padStart(4, '0')}`, w - 190, bh / 2 + 2); g.globalAlpha = 1; spacing('0px');
 
-  const x = bw + 90, maxW = w - x - 90;
-  g.textAlign = 'left'; g.textBaseline = 'middle';
-  // eyebrow: — LUCKY WINNER
-  g.fillStyle = RHIC.teal; g.fillRect(x, 128, 44, 4);
-  g.fillStyle = RHIC.teal600; spacing('7px'); setFont(g, 600, 30, 'Archivo', 'semi-expanded'); g.fillText('LUCKY WINNER', x + 62, 131); spacing('0px');
+  // — LUCKY WINNER —
+  g.textAlign = 'center';
+  g.fillStyle = RHIC.teal600; spacing('8px'); setFont(g, 600, 34, 'Archivo', 'semi-expanded');
+  const ew = g.measureText('LUCKY WINNER').width;
+  g.fillText('LUCKY WINNER', cx + 4, 262); spacing('0px');
+  g.fillStyle = RHIC.teal; g.fillRect(cx - ew / 2 - 70, 260, 46, 4); g.fillRect(cx + ew / 2 + 30, 260, 46, 4);
 
-  // initials in the RHIC mark's shape, top right under the cut corner
-  const mw = 210, mh = mw * 120 / 170, mx = w - 110 - mw, my = 175;
+  // initials in the RHIC mark's shape
+  const mw = 250, mh = mw * 120 / 170, mx = cx - mw / 2, my = 312;
   markPath(g, mx + 12, my + 12, mw, mh); g.strokeStyle = RHIC.teal; g.lineWidth = 3; g.stroke();
   markPath(g, mx, my, mw, mh);
   const mg = g.createLinearGradient(mx, my, mx + mw, my + mh); mg.addColorStop(0, '#124166'); mg.addColorStop(0.55, '#1b6e96'); mg.addColorStop(1, '#23ad9e');
   g.fillStyle = mg; g.fill();
-  g.textAlign = 'center'; g.fillStyle = '#ffffff'; setFont(g, 800, 64, 'Archivo', 'semi-expanded');
-  g.fillText(initials(d.winner_name), mx + mw * 0.6, my + mh * 0.5 + 2);
-  g.textAlign = 'left';
+  g.fillStyle = '#ffffff'; setFont(g, 800, 74, 'Archivo', 'semi-expanded');
+  g.fillText(initials(d.winner_name), mx + mw * 0.6, my + mh * 0.5 + 3);
 
-  // name, in the website's headline style, then the details
-  const nameW = mx - x - 40;
-  // beside the initials if it fits there at a good size, otherwise on its own line under them
+  // the name: one line if it fits at a good size, otherwise two balanced lines
+  const maxW = w - 160;
   g.fillStyle = RHIC.navy900;
-  const nameFits = fit(winner.toUpperCase(), 800, 92, nameW, 'Archivo', 'semi-expanded') >= 66;
-  if (!nameFits) fit(winner.toUpperCase(), 800, 84, maxW, 'Archivo', 'semi-expanded');
-  g.fillText(winner.toUpperCase(), x, nameFits ? 300 : 420);
-  let y = nameFits ? 404 : 504;
-  if (designation) { g.fillStyle = RHIC.ink600; fit(designation, 400, 42, maxW); g.fillText(designation, x, y); y += 62; }
-  if (company) { g.fillStyle = RHIC.navy700; fit(company, 600, 44, maxW); g.fillText(company, x, y); y += 64; }
-  if (country) { g.fillStyle = RHIC.teal600; spacing('6px'); fit(country, 600, 28, maxW, 'Archivo', 'semi-expanded'); g.fillText(country, x, y); spacing('0px'); }
+  let y = 610;
+  if (fit(winner, 800, 100, maxW, 'Archivo', 'semi-expanded') >= 70) { g.fillText(winner, cx, y); y += 100; }
+  else {
+    const words = winner.split(' '); let best = 1, bestDiff = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+      const diff = Math.abs(g.measureText(a).width - g.measureText(b).width);
+      if (diff < bestDiff) { bestDiff = diff; best = i; }
+    }
+    const lines = words.length > 1 ? [words.slice(0, best).join(' '), words.slice(best).join(' ')] : [winner];
+    const size = Math.min(...lines.map((l) => fit(l, 800, 92, maxW, 'Archivo', 'semi-expanded')));
+    setFont(g, 800, size, 'Archivo', 'semi-expanded');
+    lines.forEach((l, i) => g.fillText(l, cx, 585 + i * size * 1.08));
+    y = 585 + lines.length * size * 1.08 + 30;
+  }
+  if (designation) { g.fillStyle = RHIC.ink600; fit(designation, 400, 50, maxW); g.fillText(designation, cx, y); y += 70; }
+  if (company) { g.fillStyle = RHIC.navy700; fit(company, 600, 52, maxW); g.fillText(company, cx, y); y += 70; }
+  if (country) { g.fillStyle = RHIC.teal600; spacing('8px'); fit(country, 600, 34, maxW, 'Archivo', 'semi-expanded'); g.fillText(country, cx + 4, y); spacing('0px'); }
 
-  // footer: a hairline, the note, and the thread ending in its dot
-  g.fillStyle = RHIC.border; g.fillRect(x, h - 168, maxW, 2);
-  g.fillStyle = RHIC.ink400; fit(EVENT.collectNote, 400, 32, maxW - 120); g.fillText(EVENT.collectNote, x, h - 108);
-  g.strokeStyle = RHIC.teal; g.lineWidth = 4; g.beginPath(); g.moveTo(w - 260, h - 108); g.lineTo(w - 110, h - 108); g.stroke();
-  g.fillStyle = RHIC.teal300; g.beginPath(); g.arc(w - 110, h - 108, 9, 0, 7); g.fill();
-  // brand bar along the bottom edge
-  const bb = g.createLinearGradient(bw, 0, w, 0); bb.addColorStop(0, '#124166'); bb.addColorStop(0.5, '#1b6e96'); bb.addColorStop(1, '#23ad9e');
-  g.fillStyle = bb; g.fillRect(bw, h - 14, w - bw, 14);
+  // footer: hairline, the note between two thread dots, brand bar on the bottom edge
+  g.fillStyle = RHIC.border; g.fillRect(100, h - 180, w - 200, 2);
+  g.fillStyle = RHIC.ink400; fit(EVENT.collectNote, 400, 38, w - 360); g.fillText(EVENT.collectNote, cx, h - 105);
+  const nw = g.measureText(EVENT.collectNote).width;
+  g.fillStyle = RHIC.teal300; for (const sx of [-1, 1]) { g.beginPath(); g.arc(cx + sx * (nw / 2 + 40), h - 105, 8, 0, 7); g.fill(); }
+  const bb = g.createLinearGradient(0, 0, w, 0); bb.addColorStop(0, '#124166'); bb.addColorStop(0.5, '#1b6e96'); bb.addColorStop(1, '#23ad9e');
+  g.fillStyle = bb; g.fillRect(0, h - 18, w, 18);
 
-  // fold crease
-  const cr = g.createLinearGradient(0, h / 2 - 14, 0, h / 2 + 14);
-  cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(8,26,43,0.10)'); cr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = cr; g.fillRect(0, h / 2 - 14, w, 28);
+  // the two fold creases
+  for (const [x0, y0, x1, y1] of [[0, h / 2 - 12, 0, h / 2 + 12], [w / 2 - 12, 0, w / 2 + 12, 0]]) {
+    const cr = g.createLinearGradient(x0, y0, x1 || x0, y1 || y0);
+    cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(8,26,43,0.08)'); cr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = cr;
+    if (y1) g.fillRect(0, h / 2 - 12, w, 24); else g.fillRect(w / 2 - 12, 0, 24, h);
+  }
   g.restore();
   badgeTex.needsUpdate = true;
 }
 
 // ------------------------------------------------------------------ hero ticket (the one that is drawn)
-function halfGeo(yMin, back, uvFn) {
-  const geo = new THREE.PlaneGeometry(TW, TL);
-  geo.translate(0, yMin + TL / 2, 0);
-  if (back) { geo.rotateY(Math.PI); geo.translate(0, 0, -0.004); }
+// One quadrant of the coupon, spanning [x0, x0+Q] × [y0, y0+Q] when unfolded. The front shows
+// its quarter of the badge; the back shows the whole outside design (only two backs are ever
+// seen: the top-left on the front of the folded coupon, the bottom-left on its back).
+function quadGeo(x0, y0, back, foldsDown) {
+  const geo = new THREE.PlaneGeometry(Q, Q);
+  if (back) geo.rotateY(Math.PI);
+  geo.translate(x0 + Q / 2, y0 + Q / 2, back ? -0.004 : 0);
   const p = geo.attributes.position, uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) { const [u, v] = uvFn(p.getX(i), p.getY(i)); uv.setXY(i, u, v); }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i);
+    if (!back) uv.setXY(i, x / S + 0.5, y / S + 0.5);
+    else if (foldsDown) uv.setXY(i, (x - x0) / Q, 1 - (y - y0) / Q); // top-left: the right way up once folded down
+    else uv.setXY(i, (x0 + Q - x) / Q, (y - y0) / Q);                // the others: the right way up seen from behind / folded across
+  }
   return geo;
 }
-const frontUV = (x, y) => [x / TW + 0.5, 0.5 + 0.5 * (y / TL)];
-const bottomBackUV = (x, y) => [0.5 - x / TW, 0.5 + 0.5 * (y / TL)];
-const topBackUV = (x, y) => [x / TW + 0.5, 0.5 - 0.5 * (y / TL)];
-
 const innerMat = new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.8, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: badgeTex, emissiveIntensity: 0 });
 const outerMat = new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5 });
+const quad = (x0, y0, foldsDown = false) => [new THREE.Mesh(quadGeo(x0, y0, false), innerMat), new THREE.Mesh(quadGeo(x0, y0, true, foldsDown), outerMat)];
 const hero = new THREE.Group();
-const pivot = new THREE.Group();
-hero.add(new THREE.Mesh(halfGeo(-TL, false, frontUV), innerMat), new THREE.Mesh(halfGeo(-TL, true, bottomBackUV), outerMat), pivot);
-pivot.add(new THREE.Mesh(halfGeo(0, false, frontUV), innerMat), new THREE.Mesh(halfGeo(0, true, topBackUV), outerMat));
+const card = new THREE.Group();            // offset so the folded coupon is centred on the hero
+const foldBR = new THREE.Group(), foldH = new THREE.Group(), foldTR = new THREE.Group();
+foldBR.add(...quad(0, -Q));
+foldTR.add(...quad(0, 0));
+foldH.add(...quad(-Q, 0, true), foldTR);
+card.add(...quad(-Q, -Q, false), foldBR, foldH);
+hero.add(card);
 hero.visible = false; scene.add(hero);
+/** f = 1 folded, 0 open; h and v can be set apart for the two-step unfold. */
+function setFold(h, v) {
+  foldH.rotation.x = FOLD_H * h;
+  foldBR.rotation.y = foldTR.rotation.y = FOLD_V * v;
+  card.position.set((Q / 2) * v, (Q / 2) * h, 0);
+}
 
 const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xbff0ea, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
 scene.add(glow);
@@ -415,27 +453,27 @@ function mergeGeos(geos) {
   for (const k in data) out.setAttribute(k, new THREE.Float32BufferAttribute(data[k], k === 'uv' ? 2 : 3));
   return out;
 }
-const halfA = new THREE.PlaneGeometry(TW * S0, TL * S0, 10, 3); halfA.translate(0, -TL * S0 / 2, 0);
-const halfB = new THREE.PlaneGeometry(TW * S0, TL * S0, 10, 3); halfB.translate(0, TL * S0 / 2, 0);
-for (const [geo, flip] of [[halfA, false], [halfB, true]]) {
-  const uv = geo.attributes.uv, pos = geo.attributes.position;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setY(i, flip ? 0.5 - 0.5 * uv.getY(i) : 0.5 * uv.getY(i));
-    const nx = pos.getX(i) / (TW * S0 / 2), ny = Math.abs(pos.getY(i)) / (TL * S0);
-    pos.setZ(i, (flip ? -1 : 1) * (0.035 * S0 * (1 - nx * nx) + 0.02 * S0 * ny * ny)); // gentle paper curl
+// A folded coupon in the box: a puffy square of side Q·S0, the outside design on both faces.
+const packet = (back) => {
+  const geo = new THREE.PlaneGeometry(Q * S0, Q * S0, 6, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = pos.getX(i) / (Q * S0 / 2), ny = pos.getY(i) / (Q * S0 / 2);
+    pos.setZ(i, 0.006 + 0.03 * S0 * (1 - nx * nx) * (1 - 0.5 * ny * ny)); // slightly puffed, like folded card
   }
+  if (back) geo.rotateY(Math.PI);
   geo.computeVertexNormals();
-}
-halfB.rotateX(FOLD);
-const TICKET_COLORS = ['#ffffff', '#23ad9e', '#7ed9cd', '#227ec2', '#dce6ee', '#1e9789', '#4f9ed8', '#ffffff', '#a8e6de', '#2f8fd0', '#f4f8fa', '#5fc4b8'];
-const N = 60;
-const ticketMesh = new THREE.InstancedMesh(mergeGeos([halfA, halfB]),
-  new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5, side: THREE.DoubleSide }), N);
+  return geo;
+};
+const TICKET_COLORS = ['#e3ecf1', '#23ad9e', '#7ed9cd', '#3d8fcc', '#cfdde6', '#1e9789', '#5ea6da', '#e8eff3', '#9fdcd3', '#2f8fd0', '#dbe6ec', '#5fc4b8'];
+const N = 160;
+const ticketMesh = new THREE.InstancedMesh(mergeGeos([packet(false), packet(true)]),
+  new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5 }), N);
 ticketMesh.castShadow = true; ticketMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(ticketMesh);
 const tickets = [];
 function placeTicket(tk) {
-  tk.r = Math.sqrt(Math.random()) * 0.95; tk.theta = rand(0, Math.PI * 2);
-  tk.baseY = BOX_Y0 + 0.12 + Math.pow(Math.random(), 1.4) * 0.7;
+  tk.r = Math.sqrt(Math.random()); tk.theta = rand(0, Math.PI * 2);
+  tk.baseY = BOX_Y0 + 0.1 + Math.pow(Math.random(), 1.3) * 0.8;
   tk.rx = rand(0, 6.28); tk.ry = rand(0, 6.28); tk.rz = rand(0, 6.28);
 }
 for (let i = 0; i < N; i++) {
@@ -453,8 +491,8 @@ function updateTickets(dt, t) {
     tk.theta += dt * mix * 2.4 * tk.speed;
     let y = tk.baseY + mix * tk.amp * Math.abs(Math.sin(t * tk.freq + tk.phase));
     y = Math.min(y, BOX_TOP - 0.35);
-    const lim = HB - 0.3;
-    tk.pos.set(clamp(tk.r * Math.cos(tk.theta), -lim, lim), y, clamp(tk.r * Math.sin(tk.theta), -lim, lim));
+    // an ellipse that fits the box's floor, so coupons spread along its length
+    tk.pos.set(tk.r * Math.cos(tk.theta) * (HX - 0.22), y, tk.r * Math.sin(tk.theta) * (HZ - 0.22));
     tk.rx += dt * mix * tk.sx * 2; tk.ry += dt * mix * tk.sy * 2; tk.rz += dt * mix * tk.sz * 2;
     const wob = 0.03 * Math.sin(t * 0.8 + tk.phase);
     tk.quat.setFromEuler(_e.set(tk.rx + wob, tk.ry, tk.rz - wob));
@@ -542,7 +580,7 @@ function camTo(st, dur, ease = easeInOutCubic) {
 function finalTicketPose() {
   applyCamera(); camera.updateMatrixWorld();
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const d = Math.max(TH / (0.5 * 2 * tanH), TW / (0.8 * 2 * tanH * camera.aspect));
+  const d = Math.max(S / (0.6 * 2 * tanH), S / (0.8 * 2 * tanH * camera.aspect)); // the square badge fills 60% of the height
   const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
   return { pos: camera.position.clone().addScaledVector(dir, d), quat: camera.quaternion.clone(), dir };
 }
@@ -596,7 +634,7 @@ async function startDraw(d) {
   hiddenIdx = best;
   const tk = tickets[best];
   hero.position.copy(tk.pos); hero.quaternion.copy(tk.quat); hero.scale.setScalar(S0);
-  pivot.rotation.x = FOLD; outerMat.color.copy(tk.color); innerMat.emissiveIntensity = 0; hero.visible = true;
+  setFold(1, 1); outerMat.color.copy(tk.color); innerMat.emissiveIntensity = 0; hero.visible = true;
   sfx.rumbleStop(); sfx.levitate(3.6);
   tween(1.2, (e) => { mix = 1 - e; jarLight.intensity = 4 * (1 - e); });
   trail = true;
@@ -627,16 +665,18 @@ async function startDraw(d) {
   trail = false;
   await wait(0.2);
 
-  // 5. unfold
-  sfx.unfold();
+  // 5. unfold in two steps: the top flap down, then the side flap out
   rays.position.copy(fin.pos).addScaledVector(fin.dir, 1.2); rays.quaternion.copy(fin.quat);
-  await tween(1.15, (e, p) => {
-    pivot.rotation.x = FOLD * (1 - e);
+  const fx = (p) => {
     innerMat.emissiveIntensity = 0.08 * p;
     bloom.strength = lerp(0.5, 0.18, p);
     raysMesh.material.opacity = 0.35 * p;
     glow.material.opacity = 0.9 - 0.5 * p;
-  }, easeOutBack);
+  };
+  sfx.unfold();
+  await tween(0.8, (e, p) => { setFold(1 - e, 1); fx(p * 0.5); }, easeOutBack);
+  sfx.unfold();
+  await tween(0.8, (e, p) => { setFold(0, 1 - e); fx(0.5 + p * 0.5); }, easeOutBack);
 
   // 6. reveal
   sfx.fanfare(); confetti.burst();
@@ -660,7 +700,7 @@ async function nextDraw() {
   tween(0.7, (e) => { raysMesh.material.opacity = rays0 * (1 - e); glow.material.opacity = 0.4 * (1 - e); heroLight.intensity = 0.3 * (1 - e); bloom.strength = lerp(0.18, 0.5, e); });
   tween(0.9, (e) => {
     hero.position.lerpVectors(p0, away, e); hero.scale.setScalar(lerp(1, 0.25, e));
-    pivot.rotation.x = FOLD * e;
+    setFold(e, e);
   }, easeInCubic).then(() => { hero.visible = false; });
   tween(1.6, (e) => { cam.sway = e; });
   await camTo(CAM.overview, 2.0);
