@@ -4,9 +4,10 @@ import { EVENT } from './event.js';
 import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
 
 const $ = (id) => document.getElementById(id);
-$('eventTitle').textContent = EVENT.title;
-$('eventSub').textContent = EVENT.subtitle.replace(/✦/g, '').trim();
-document.title = `${EVENT.title} · Control`;
+$('eventSub').textContent = EVENT.eyebrow;
+$('eventTitle').textContent = EVENT.title + ' ';
+$('eventTitle').append(Object.assign(document.createElement('em'), { textContent: EVENT.titleAccent }));
+document.title = `${EVENT.title} ${EVENT.titleAccent} · Control`;
 
 let stats = null, settings = null, drawing = false, message = { text: 'Connecting…', err: false }, msgTimer;
 

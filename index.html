@@ -17,6 +17,9 @@
   <canvas id="scene"></canvas>
   <div id="vignette"></div>
   <canvas id="confetti"></canvas>
+  <!-- the website's teal thread, down the left edge and out along the bottom -->
+  <svg id="thread" viewBox="0 0 300 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M40 -10 V880 Q40 930 90 930 H290" vector-effect="non-scaling-stroke"/></svg>
+  <span id="threadDot"></span>
 
   <header id="title">
     <img class="logo" src="assets/brand/rhic-logo.png" alt="The Royal Hospital International Congress">
@@ -25,11 +28,12 @@
   </header>
 
   <div id="controls" class="hidden">
-    <p class="hint">✦ The next lucky winner could be you ✦</p>
+    <p class="hint">The next lucky winner could be you</p>
   </div>
 
   <div id="resultTop" class="hidden">
-    <div class="congrats">Congratulations!</div>
+    <div class="eyebrow center">Lucky winner</div>
+    <div class="congrats">Congratulations</div>
     <div class="tier" id="resTier"></div>
   </div>
   <div id="resultBottom" class="hidden">
@@ -48,7 +52,7 @@
   <div id="loader">
     <img class="logo" src="assets/brand/rhic-logo.png" alt="">
     <div class="spinner"></div>
-    <p>Preparing the draw…</p>
+    <p class="eyebrow">Preparing the draw</p>
   </div>
 
   <script type="module" src="main.js"></script>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#07040f">
+  <meta name="theme-color" content="#081a2b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Raffle Control</title>
@@ -13,6 +13,10 @@
   <script src="vendor/supabase/supabase.js"></script>
 </head>
 <body>
+  <div class="bg" aria-hidden="true">
+    <svg class="facets" viewBox="0 0 800 900" fill="none"><g stroke="#7ED9CD" stroke-opacity="0.08" stroke-width="1.5"><path d="M400 40 L560 120 L640 300 L600 520 L400 640 L200 520 L160 300 L240 120 Z"/><path d="M400 40 L400 640 M240 120 L600 520 M560 120 L200 520 M160 300 L640 300"/></g><g stroke="#23AD9E" stroke-opacity="0.16" stroke-width="1.5"><path d="M640 300 L600 520 L400 640"/></g></svg>
+    <svg class="thread" viewBox="0 0 300 1000" preserveAspectRatio="none"><path d="M40 -10 V880 Q40 930 90 930 H290" vector-effect="non-scaling-stroke"/></svg>
+  </div>
   <!-- Staff tablet: starts draws on the TV (index.html). Staff menu: hold the RHIC logo for 7 seconds, then the PIN. -->
   <header class="top">
     <img id="brandLogo" class="brand" src="assets/brand/rhic-logo.png" alt="The Royal Hospital International Congress" draggable="false">
@@ -27,12 +31,12 @@
   </header>
 
   <main>
-    <button id="drawBtn" disabled><span id="drawLabel">DRAW</span></button>
+    <div class="draw-wrap"><button id="drawBtn" disabled><span id="drawLabel">DRAW</span></button></div>
     <p id="message" class="message">Connecting…</p>
     <p id="stats" class="stats"></p>
 
     <section id="lastCard" class="card hidden">
-      <div class="card-head">Last winner <span id="lastNo"></span></div>
+      <div class="card-head"><span class="eyebrow">Last winner</span> <span id="lastNo"></span></div>
       <div class="winner" id="lastName"></div>
       <div class="company" id="lastCompany"></div>
       <span class="role-tag" id="lastRole"></span><br>

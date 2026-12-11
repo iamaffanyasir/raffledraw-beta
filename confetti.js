@@ -1,5 +1,5 @@
 // Lightweight 2D confetti overlay.
-const COLORS = ['#f2c14e', '#fff2b8', '#ff4d6d', '#8d5cf6', '#3a86ff', '#06d6a0', '#ff8fab', '#ffffff'];
+const COLORS = ['#23ad9e', '#7ed9cd', '#227ec2', '#ffffff', '#1e9789', '#4f9ed8', '#dce6ee', '#124166'];
 
 export class Confetti {
   constructor(canvas) {

@@ -7,7 +7,8 @@
 //  that person's badge.
 
 export const EVENT = {
-  title: 'Grand Raffle Draw',
-  subtitle: '✦ Welcome to the ✦',
-  collectNote: 'Please come to the stage',   // printed at the bottom of the winner's badge
+  eyebrow: 'The Royal Hospital · Sultanate of Oman',  // small teal line above the title
+  title: 'Grand Raffle',                               // the title, in white…
+  titleAccent: 'Draw',                                 // …and its last word, in teal
+  collectNote: 'Please come to the stage',             // printed at the bottom of the winner's badge
 };

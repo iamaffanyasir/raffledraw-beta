@@ -55,13 +55,15 @@ export async function signedIn(deviceName) {
     box.className = 'device-login';
     box.innerHTML = `
       <style>
-        .device-login { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #07040f; font-family: Poppins, system-ui, sans-serif; color: #fff; }
-        .device-login form { width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 18px; background: #1a1030; border: 1px solid rgba(242,193,78,.4); }
-        .device-login h2 { margin: 0; font-family: Cinzel, serif; color: #f2c14e; }
-        .device-login p { margin: 0; font-size: 14px; color: #cbb8ee; }
-        .device-login input { font: inherit; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; }
-        .device-login button { font: inherit; font-weight: 700; padding: 12px; border: 0; border-radius: 10px; background: #f2c14e; color: #3a2300; cursor: pointer; }
-        .device-login .err { color: #ff9fb3; min-height: 1.2em; }
+        .device-login { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; font-family: Inter, system-ui, sans-serif; color: #0e2233;
+          background: radial-gradient(900px 600px at 82% 18%, rgba(34,126,194,.16), transparent 60%), radial-gradient(700px 700px at 8% 85%, rgba(35,173,158,.12), transparent 60%), #081a2b; }
+        .device-login form { width: min(420px, 90vw); display: flex; flex-direction: column; gap: 12px; padding: 32px; border-radius: 16px; background: #fff; clip-path: polygon(0 0, calc(100% - 40px) 0, 100% 40px, 100% 100%, 0 100%); }
+        .device-login h2 { margin: 0; font-family: Archivo, system-ui, sans-serif; font-weight: 800; font-stretch: 110%; text-transform: uppercase; color: #081a2b; }
+        .device-login p { margin: 0; font-size: 14px; color: #3e5468; }
+        .device-login input { font: inherit; padding: 12px 14px; border-radius: 10px; border: 1.5px solid #dce6ee; background: #fff; color: #0e2233; outline: none; }
+        .device-login input:focus { border-color: #23ad9e; box-shadow: 0 0 0 3px rgba(35,173,158,.4); }
+        .device-login button { font: inherit; font-family: Archivo, system-ui, sans-serif; font-weight: 600; padding: 15px; border: 0; border-radius: 999px; background: #23ad9e; color: #081a2b; cursor: pointer; }
+        .device-login .err { color: #b5452f; min-height: 1.2em; }
       </style>
       <form>
         <h2>Sign in this ${deviceName}</h2>
@@ -104,7 +106,7 @@ export function keepAwake() {
 }
 
 /** A steady colour per role, so a role always looks the same on the TV and the tablet. */
-const ROLE_COLORS = ['#1e9789', '#227ec2', '#124166', '#b07a12', '#0e7490', '#2a5f9e', '#3d8f5c', '#9a3b5b']; // RHIC teal, blue, navy + companions
+const ROLE_COLORS = ['#1e9789', '#227ec2', '#124166', '#15706a', '#1b6e96', '#3e5468', '#0e7490', '#2a5f9e']; // the rhicoman.com palette
 export function roleColor(role) {
   let h = 0;
   for (const c of String(role || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -112,7 +114,7 @@ export function roleColor(role) {
 }
 /** "Aisha Khan" → "AK". */
 export function initials(name) {
-  const p = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const p = String(name || '').trim().split(/\s+/).filter((w) => w && !/^(dr|prof|mr|mrs|ms|miss|eng|sheikh|sh)\.?$/i.test(w));
   if (!p.length) return '★';
   return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
 }

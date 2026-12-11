@@ -63,5 +63,5 @@ server.js, start.bat             tiny local web server
 ## Assets
 - three.js r170 (MIT), supabase-js 2.120 (MIT), both stored locally in `vendor/`
 - Wood textures and the `royal_esplanade` HDR environment map from the three.js examples
-- Cinzel and Poppins fonts (SIL Open Font License)
+- Archivo and Inter fonts, as used on rhicoman.com (SIL Open Font License)
 - Sounds are generated in the browser with Web Audio
