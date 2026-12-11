@@ -560,7 +560,7 @@ scene.add(dust);
 
 // ------------------------------------------------------------------ camera rig
 const CAM = {
-  overview: { pos: V(0, 3.0, 8.6), target: V(0, 1.25, 0) },
+  overview: { pos: V(0, 3.4, 8.6), target: V(0, 1.9, 0) },    // aimed above the box, so the box and its base sit low on screen
   close: { pos: V(0, 2.35, 4.4), target: V(0, 1.1, 0) },
   lift: { pos: V(0, 3.45, 4.7), target: V(0, 3.3, 0) },
 };
@@ -586,9 +586,8 @@ function finalTicketPose() {
 }
 
 // ------------------------------------------------------------------ UI
-const ui = { controls: $('controls'), top: $('resultTop'), bottom: $('resultBottom') };
+const ui = { top: $('resultTop'), bottom: $('resultBottom') };
 function setUI(mode) {
-  ui.controls.classList.toggle('hidden', mode !== 'idle');
   ui.top.classList.toggle('hidden', mode !== 'result');
   ui.bottom.classList.toggle('hidden', mode !== 'result');
   document.body.classList.toggle('busy', mode !== 'idle');

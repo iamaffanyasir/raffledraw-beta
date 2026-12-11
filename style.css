@@ -41,13 +41,6 @@ body.revealed #vignette { background: radial-gradient(ellipse at center, rgba(8,
 #title h1 em { font-style: normal; color: var(--teal-300); }
 body.busy #title { opacity: 0; transform: translateY(-20px); }
 
-/* ---------- idle hint ---------- */
-#controls { position: fixed; left: 0; right: 0; bottom: 5.5vh; display: flex; justify-content: center; z-index: 3; transition: opacity .5s, transform .5s; }
-.hint { margin: 0; padding: 14px 30px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.28); background: rgba(8,26,43,.55); backdrop-filter: blur(6px);
-  font-family: var(--display); font-weight: 600; font-stretch: 105%; font-size: clamp(15px, 1.35vw, 22px); letter-spacing: .04em; color: #fff;
-  animation: breathe 3.2s ease-in-out infinite; }
-@keyframes breathe { 0%,100% { border-color: rgba(255,255,255,.22); } 50% { border-color: var(--teal-300); box-shadow: 0 0 28px rgba(35,173,158,.25); } }
-
 /* ---------- result ---------- */
 #resultTop, #resultBottom { position: fixed; left: 0; right: 0; text-align: center; z-index: 4; transition: opacity .7s, transform .7s; }
 #resultTop { top: 3.5vh; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; }

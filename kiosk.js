@@ -36,21 +36,13 @@ function render() {
   else if (message.text) { m.textContent = message.text; m.className = `message${message.err ? ' err' : ''}`; }
   else { m.textContent = block || 'Ready. Press DRAW.'; m.className = `message${block ? ' err' : ''}`; }
 
-  const pill = $('screenPill');
-  pill.textContent = stats?.screen_online ? 'TV connected' : 'TV not connected';
-  pill.className = `pill ${stats?.screen_online ? 'ok' : 'bad'}`;
+  $('screenText').textContent = !stats ? 'Connecting…' : stats.screen_online ? 'TV connected' : 'TV not connected';
+  $('screenPill').className = `pill ${!stats ? '' : stats.screen_online ? 'ok' : 'bad'}`;
 
-  if (stats) $('stats').textContent = `${stats.eligible.toLocaleString()} attendees can still win · ${(stats.winners ?? 0).toLocaleString()} winner${stats.winners === 1 ? '' : 's'} so far`;
-
-  const d = stats?.last_draw;
-  $('lastCard').classList.toggle('hidden', !d);
-  if (d) {
-    $('lastNo').textContent = `· No. ${String(d.draw_no).padStart(4, '0')}`;
-    $('lastName').textContent = winnerName(d, 'full');
-    $('lastCompany').textContent = [d.winner_designation, d.winner_company, d.winner_country].filter(Boolean).join(' · ');
-    const tag = $('lastRole'); tag.textContent = roleLabel(d.role); tag.style.background = roleColor(d.role);
-    const canRedraw = d.status === 'done' && !stats.busy && !drawing;
-    $('redrawBtn').hidden = !canRedraw;
+  if (stats) {
+    $('statEligible').textContent = stats.eligible.toLocaleString();
+    $('statWinners').textContent = (stats.winners ?? 0).toLocaleString();
+    $('statRoles').textContent = stats.roles_on != null ? String(stats.roles_on) : '–';
   }
 }
 
@@ -59,7 +51,8 @@ async function refresh() {
   if (refreshing) { again = true; return; }
   refreshing = true;
   try {
-    stats = await rpc('raffle_stats');
+    const [st, on] = await Promise.all([rpc('raffle_stats'), sb.from('raffle_roles').select('role', { count: 'exact', head: true }).eq('enabled', true)]);
+    stats = { ...st, roles_on: on.error ? null : on.count };
     if (message.text === 'Connecting…') message = { text: '', err: false };
   } catch (e) {
     if (!stats) message = { text: errMsg(e), err: true };
@@ -83,15 +76,6 @@ $('drawBtn').addEventListener('click', async () => {
   }
 });
 
-$('redrawBtn').addEventListener('click', async () => {
-  const d = stats?.last_draw;
-  if (!d) return;
-  if (!(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else?`))) return;
-  drawing = true; render();
-  try { await rpc('raffle_redraw', { p_draw_id: d.id }); }
-  catch (e) { say(e.message, true, 6000); }
-  finally { drawing = false; await refresh(); }
-});
 
 // ------------------------------------------------------------------ small dialogs
 function ask(text) {
@@ -207,14 +191,27 @@ async function loadWinners() {
   const { data, error } = await sb.from('raffle_draws').select('*').order('id', { ascending: false }).limit(1000);
   if (error) { $('winnerBody').innerHTML = `<tr><td colspan="5" class="err">${esc(errMsg(error))}</td></tr>`; return; }
   winners = data;
+  const latest = data.find((d) => d.status !== 'absent');
   $('winnerBody').innerHTML = data.map((d) => `<tr>
       <td>${String(d.draw_no).padStart(4, '0')}</td>
       <td>${new Date(d.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
       <td>${esc(winnerName(d, 'full'))}<br><small>${esc([d.winner_designation, d.winner_company, d.winner_country].filter(Boolean).join(' · '))}</small></td>
       <td>${esc(roleLabel(d.role))}<br><small>#${esc(d.attendee_id)}</small></td>
-      <td>${d.status === 'absent' ? '<span class="tag">not here</span>' : d.status === 'playing' ? '<span class="tag">on screen</span>' : ''}</td>
+      <td>${d.status === 'absent' ? '<span class="tag">not here</span>' : d.status === 'playing' ? '<span class="tag live">on screen</span>'
+        : d === latest && d === data[0] ? `<button class="ghost small" data-redraw="${d.id}">Redraw</button>` : ''}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="meta">No draws yet.</td></tr>';
 }
+// The latest winner is not here: mark them absent and draw someone else on the TV.
+$('winnerBody').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button[data-redraw]');
+  if (!b) return;
+  const d = winners.find((w) => String(w.id) === b.dataset.redraw);
+  if (!d || !(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else on the TV?`))) return;
+  b.disabled = true; $('winnersMsg').textContent = 'Drawing again…';
+  try { await rpc('raffle_redraw', { p_draw_id: d.id }); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
+  catch (e) { $('winnersMsg').textContent = e.message; }
+  loadWinners(); refresh();
+});
 $('csvBtn').addEventListener('click', async () => {
   await loadWinners();
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
