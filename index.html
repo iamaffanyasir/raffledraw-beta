@@ -6,11 +6,14 @@
   <title>Lucky Raffle Draw</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎟️</text></svg>">
   <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="vendor/supabase/supabase.js"></script>
   <script type="importmap">
     { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
   </script>
 </head>
 <body>
+  <!-- TV display. Draws are started from the tablet (kiosk.html); this page has no buttons. -->
   <canvas id="scene"></canvas>
   <div id="vignette"></div>
   <canvas id="confetti"></canvas>
@@ -21,8 +24,7 @@
   </header>
 
   <div id="controls" class="hidden">
-    <button id="drawBtn"><span>DRAW</span></button>
-    <p class="hint">Press <b>DRAW</b> to pick your lucky ticket</p>
+    <p class="hint">✦ The next lucky winner could be you ✦</p>
   </div>
 
   <div id="resultTop" class="hidden">
@@ -30,31 +32,15 @@
     <div class="tier" id="resTier"></div>
   </div>
   <div id="resultBottom" class="hidden">
-    <div class="won">You won <b id="resName"></b></div>
-    <button id="againBtn">Next Draw</button>
+    <div class="won"><b id="resWinner"></b> wins <b id="resName"></b></div>
   </div>
 
   <div id="status" class="hidden"></div>
 
   <div id="corner">
     <button id="fsBtn" title="Fullscreen (F)">⛶</button>
-    <button id="adminBtn" title="Prize stock">⚙</button>
   </div>
-
-  <div id="admin" class="hidden">
-    <div class="panel">
-      <h2>Prize Stock</h2>
-      <table><thead><tr><th>Prize</th><th>Left</th><th>Total</th></tr></thead><tbody id="stockBody"></tbody></table>
-      <p class="meta" id="adminMeta"></p>
-      <h3>Recent winners</h3>
-      <ol id="historyList"></ol>
-      <div class="row">
-        <button id="resetBtn" class="danger">Reset stock</button>
-        <button id="closeAdmin">Close</button>
-      </div>
-      <p class="meta">Edit <code>prizes.js</code> to change prizes and quantities.</p>
-    </div>
-  </div>
+  <div id="linkDot" class="polling" title="Connecting…"></div>
 
   <div id="loader">
     <div class="spinner"></div>

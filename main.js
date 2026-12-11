@@ -4,7 +4,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { EVENT, PRIZES } from './prizes.js';
+import { EVENT } from './prizes.js';
+import { sb, rpc, signedIn, watch, winnerName, keepAwake } from './backend.js';
 import { Sfx } from './sfx.js';
 import { Confetti } from './confetti.js';
 
@@ -45,24 +46,13 @@ function updateTweens(dt) {
   }
 }
 
-// ------------------------------------------------------------------ prize stock
-const STORE_KEY = 'raffle-draw-state-v1';
-const signature = JSON.stringify(PRIZES.map((p) => [p.name, p.quantity]));
-const freshState = () => ({ sig: signature, remaining: Object.fromEntries(PRIZES.map((p) => [p.name, p.quantity])), history: [], draws: 0 });
-function loadState() {
-  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.sig === signature) return s; } catch { /* ignore */ }
-  return freshState();
-}
-let state = loadState();
-const saveState = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
-function secureRandom() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2 ** 32; }
-function pickPrize() {
-  const pool = PRIZES.filter((p) => state.remaining[p.name] > 0);
-  const total = pool.reduce((s, p) => s + state.remaining[p.name], 0);
-  if (!total) return null;
-  let r = secureRandom() * total;
-  for (const p of pool) { r -= state.remaining[p.name]; if (r < 0) return p; }
-  return pool[pool.length - 1];
+// ------------------------------------------------------------------ display settings (from Supabase)
+// The prize and the winner are picked by the database (rpc raffle_draw, started from the tablet).
+// This page only plays what it is given.
+let settings = { name_style: 'full', show_company: true, reveal_seconds: 8 };
+async function loadSettings() {
+  const { data } = await sb.from('raffle_settings').select('name_style,show_company,reveal_seconds').eq('id', 1).maybeSingle();
+  if (data) settings = data;
 }
 
 // ------------------------------------------------------------------ renderer / scene
@@ -276,7 +266,12 @@ function fitFont(g, text, family, weight, max, maxWidth) {
   let size = max;
   do { g.font = `${weight} ${size}px ${family}`; size -= 2; } while (g.measureText(text).width > maxWidth && size > 20);
 }
-function drawPrize(prize, drawNo) {
+/** d: a raffle_draws row. */
+function drawTicket(d) {
+  const drawNo = d.draw_no;
+  const prize = { name: d.prize_name, emoji: d.prize_emoji, tier: d.prize_tier, color: d.prize_color };
+  const winner = winnerName(d, settings.name_style);
+  const company = settings.show_company ? (d.winner_company || '') : '';
   const g = prizeCanvas.getContext('2d'), w = 1280, h = 880;
   g.clearRect(0, 0, w, h);
   ticketPath(g, w, h, 44, 30); g.save(); g.clip();
@@ -299,20 +294,30 @@ function drawPrize(prize, drawNo) {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#8a6a2a'; g.font = '700 36px Poppins';
   if ('letterSpacing' in g) g.letterSpacing = '10px';
-  g.fillText('★  YOU WON  ★', cx, 140);
-  if ('letterSpacing' in g) g.letterSpacing = '6px';
-  g.font = '700 32px Poppins';
-  const tier = prize.tier.toUpperCase(); const tw = g.measureText(tier).width + 70;
-  g.fillStyle = prize.color; g.beginPath(); g.roundRect(cx - tw / 2, 190, tw, 58, 29); g.fill();
-  g.fillStyle = '#fff'; g.fillText(tier, cx, 221);
+  g.fillText('★  WINNER  ★', cx, 118);
+  // the winner
+  const nameGrad = g.createLinearGradient(0, 160, 0, 250); nameGrad.addColorStop(0, '#6b4300'); nameGrad.addColorStop(1, '#2e1a00');
   if ('letterSpacing' in g) g.letterSpacing = '0px';
-  g.font = '170px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-  g.fillText(prize.emoji, cx, 420);
-  const nameGrad = g.createLinearGradient(0, 560, 0, 690); nameGrad.addColorStop(0, '#6b4300'); nameGrad.addColorStop(1, '#2e1a00');
-  g.fillStyle = nameGrad; fitFont(g, prize.name.toUpperCase(), 'Cinzel', 700, 100, 820);
-  g.fillText(prize.name.toUpperCase(), cx, 625);
-  g.fillStyle = '#7a6a55'; fitFont(g, EVENT.collectNote, 'Poppins', 400, 30, 820);
-  g.fillText(EVENT.collectNote, cx, 745);
+  g.fillStyle = nameGrad; fitFont(g, winner, 'Poppins', 700, 86, 840);
+  g.fillText(winner, cx, company ? 200 : 215);
+  if (company) { g.fillStyle = '#7a6a55'; fitFont(g, company, 'Poppins', 400, 36, 820); g.fillText(company, cx, 268); }
+  // divider
+  g.strokeStyle = 'rgba(160,120,40,0.55)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(cx - 300, 318); g.lineTo(cx + 300, 318); g.stroke();
+  // the prize
+  if ('letterSpacing' in g) g.letterSpacing = '6px';
+  g.font = '700 28px Poppins';
+  const tier = (prize.tier || 'Prize').toUpperCase(); const tw = g.measureText(tier).width + 64;
+  g.fillStyle = prize.color; g.beginPath(); g.roundRect(cx - tw / 2, 350, tw, 52, 26); g.fill();
+  g.fillStyle = '#fff'; g.fillText(tier, cx, 377);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  g.font = '130px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  g.fillText(prize.emoji, cx, 515);
+  const prizeGrad = g.createLinearGradient(0, 600, 0, 700); prizeGrad.addColorStop(0, '#6b4300'); prizeGrad.addColorStop(1, '#2e1a00');
+  g.fillStyle = prizeGrad; fitFont(g, prize.name.toUpperCase(), 'Cinzel', 700, 88, 820);
+  g.fillText(prize.name.toUpperCase(), cx, 655);
+  g.fillStyle = '#7a6a55'; fitFont(g, EVENT.collectNote, 'Poppins', 400, 28, 820);
+  g.fillText(EVENT.collectNote, cx, 765);
   // fold crease
   const cr = g.createLinearGradient(0, h / 2 - 14, 0, h / 2 + 14);
   cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(90,60,20,0.18)'); cr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -501,31 +506,23 @@ function flashStatus(msg) {
   const s = $('status'); s.textContent = msg; s.classList.remove('hidden');
   clearTimeout(statusTimer); statusTimer = setTimeout(() => s.classList.add('hidden'), 3500);
 }
-function renderAdmin() {
-  $('stockBody').innerHTML = PRIZES.map((p) => {
-    const left = state.remaining[p.name];
-    return `<tr><td>${p.emoji} ${p.name}</td><td class="${left ? '' : 'out'}">${left}</td><td>${p.quantity}</td></tr>`;
-  }).join('');
-  const left = PRIZES.reduce((s, p) => s + state.remaining[p.name], 0);
-  $('adminMeta').textContent = `${state.draws} draws so far · ${left} prizes left in the box`;
-  $('historyList').innerHTML = state.history.slice(0, 50).map((h) => `<li>#${String(h.no).padStart(4, '0')} · ${h.time} · ${h.name}</li>`).join('') || '<li>No draws yet</li>';
+function setLink(s) {
+  const dot = $('linkDot');
+  dot.className = s; dot.title = s === 'live' ? 'Connected' : s === 'polling' ? 'Reconnecting… (still checking every few seconds)' : 'Offline';
 }
-renderAdmin();
 
 // ------------------------------------------------------------------ draw sequence
 let phase = 'loading', trail = false, floatBase = null;
 
-async function startDraw() {
+/** d: a raffle_draws row, already decided by the database. */
+async function startDraw(d) {
   if (phase !== 'idle') return;
-  const prize = pickPrize();
-  if (!prize) { flashStatus('All prizes have been claimed!'); return; }
   phase = 'drawing';
-  state.remaining[prize.name]--; state.draws++;
-  state.history.unshift({ no: state.draws, name: prize.name, time: new Date().toLocaleTimeString() });
-  state.history = state.history.slice(0, 500); saveState(); renderAdmin();
-  drawPrize(prize, state.draws);
-  $('resTier').textContent = prize.tier; $('resTier').style.background = prize.color;
-  $('resName').textContent = prize.name;
+  await loadSettings().catch(() => {});
+  drawTicket(d);
+  $('resTier').textContent = d.prize_tier || 'Prize'; $('resTier').style.background = d.prize_color;
+  $('resWinner').textContent = winnerName(d, settings.name_style);
+  $('resName').textContent = d.prize_name;
   setUI('busy');
 
   // 1. zoom into the box
@@ -593,6 +590,10 @@ async function startDraw() {
   floatBase = hero.position.clone();
   setUI('result');
   phase = 'result';
+
+  // 7. hold the result, then clear the stage by itself (there is no button on the TV)
+  await wait(settings.reveal_seconds || 8);
+  await nextDraw();
 }
 
 async function nextDraw() {
@@ -612,25 +613,42 @@ async function nextDraw() {
   phase = 'idle'; setUI('idle');
 }
 
+// ------------------------------------------------------------------ draws from the tablet
+// Realtime brings a new draw instantly; the heartbeat (every few seconds) also returns every draw
+// still 'playing', so a dropped connection or a reload never loses one. `seen` makes sure each
+// draw plays once, in order.
+const seen = new Set(), queue = [];
+let pumping = false;
+function enqueue(d) {
+  if (!d || d.status !== 'playing' || seen.has(d.id)) return;
+  seen.add(d.id); queue.push(d); queue.sort((a, b) => a.id - b.id);
+  pump();
+}
+async function pump() {
+  if (pumping || phase === 'loading') return;
+  pumping = true;
+  try {
+    while (queue.length) {
+      const d = queue.shift();
+      await startDraw(d);
+      await rpc('raffle_finish', { p_draw_id: d.id }).catch((e) => console.warn('finish failed', e));
+    }
+  } finally { pumping = false; }
+}
+async function heartbeat() {
+  try {
+    const playing = await rpc('raffle_screen_ping');
+    (playing || []).forEach(enqueue);
+    if ($('linkDot').className === 'offline') setLink('polling');
+  } catch (e) { console.warn('heartbeat failed', e); if (!navigator.onLine) setLink('offline'); }
+}
+
 // ------------------------------------------------------------------ input
-$('drawBtn').addEventListener('click', startDraw);
-$('againBtn').addEventListener('click', nextDraw);
-const admin = $('admin');
-$('adminBtn').addEventListener('click', () => { renderAdmin(); admin.classList.toggle('hidden'); });
-$('closeAdmin').addEventListener('click', () => admin.classList.add('hidden'));
-$('resetBtn').addEventListener('click', () => {
-  if (!confirm('Reset all prize stock and the winners list?')) return;
-  state = freshState(); saveState(); renderAdmin();
-});
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.();
 }
 $('fsBtn').addEventListener('click', toggleFullscreen);
-addEventListener('keydown', (ev) => {
-  if (!admin.classList.contains('hidden')) { if (ev.key === 'Escape') admin.classList.add('hidden'); return; }
-  if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); if (phase === 'idle') startDraw(); else if (phase === 'result') nextDraw(); }
-  if (ev.key === 'f' || ev.key === 'F') toggleFullscreen();
-});
+addEventListener('keydown', (ev) => { if (ev.key === 'f' || ev.key === 'F') toggleFullscreen(); });
 
 // ------------------------------------------------------------------ loop
 function onResize() {
@@ -665,12 +683,19 @@ function frame() {
 }
 
 // ------------------------------------------------------------------ boot
-Promise.all([assetsReady, fontsReady]).then(() => {
+const sample = { draw_no: 0, prize_name: 'Prize', prize_emoji: '🎁', prize_tier: 'Prize', prize_color: '#c8961e', role: 'visitor', attendee_id: '0', winner_name: 'Winner', winner_company: '' };
+Promise.all([assetsReady, fontsReady, signedIn('screen')]).then(async () => {
   drawOuter(); outerTex.needsUpdate = true;
   drawPlate(plateTex.image.getContext('2d'), 1024, 128); plateTex.needsUpdate = true;
-  drawPrize(PRIZES[0], 0);
+  await loadSettings().catch(() => {});
+  drawTicket(sample);
   hero.visible = true; applyCamera(); renderer.compile(scene, camera); hero.visible = false; // warm up shaders
   $('loader').classList.add('done');
   phase = 'idle'; setUI('idle');
+  keepAwake();
+  setLink('polling');
+  watch(['raffle_draws'], (_t, p) => { if (p.eventType === 'INSERT') enqueue(p.new); }, setLink);
+  heartbeat(); setInterval(heartbeat, 4000);
+  pump();
 });
 requestAnimationFrame(frame);

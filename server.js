@@ -15,6 +15,7 @@ const TYPES = {
 http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
+  if (p === '/kiosk' || p === '/tablet') p = '/kiosk.html';
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, data) => {
@@ -23,8 +24,8 @@ http.createServer((req, res) => {
     res.end(data);
   });
 }).listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  Raffle Draw running:\n    This laptop:  http://localhost:${PORT}`);
+  console.log(`\n  Raffle Draw running:\n    TV:      http://localhost:${PORT}\n    Tablet:  http://localhost:${PORT}/kiosk`);
   for (const nets of Object.values(os.networkInterfaces()))
-    for (const n of nets) if (n.family === 'IPv4' && !n.internal) console.log(`    Same Wi-Fi:   http://${n.address}:${PORT}`);
+    for (const n of nets) if (n.family === 'IPv4' && !n.internal) console.log(`    Same Wi-Fi:  http://${n.address}:${PORT}  (tablet: http://${n.address}:${PORT}/kiosk)`);
   console.log('\n  Press Ctrl+C to stop.\n');
 });

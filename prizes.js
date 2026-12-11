@@ -9,9 +9,10 @@
 //  color    : accent color for the tier label.
 //  emoji    : icon printed on the ticket.
 //
-//  Remaining stock is saved in the browser (localStorage) so a page
-//  refresh does not reset it. Use the ⚙ admin panel (bottom-right)
-//  to see stock and reset. Changing this list resets stock automatically.
+//  The live stock is kept in Supabase (table raffle_prizes), not here.
+//  After changing this list, load it from the tablet:
+//  staff menu (tap the top-left corner 5 times) → Prizes → Reset raffle.
+//  Reset puts every prize back to full stock and clears the winners list.
 
 export const EVENT = {
   title: 'Grand Raffle Draw',

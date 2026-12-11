@@ -1,21 +1,67 @@
-# Lucky Raffle Draw (three.js)
+# Lucky Raffle Draw (three.js + Supabase)
 
-A 3D raffle game: a glass box full of folded tickets. Press **DRAW**, the camera zooms in, the tickets shuffle, one ticket levitates out of the box, flies to the screen, unfolds, and shows the prize.
+A 3D lucky draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner** (a random attendee from the Eventegration attendee list) and their **prize**.
+
+| Page | Device | What it does |
+|---|---|---|
+| `/` (`index.html`) | TV, full screen | No buttons. Plays each draw, shows the result for a few seconds, then resets by itself. |
+| `/kiosk` (`kiosk.html`) | Staff tablet | Big DRAW button, last winner, "Winner not here? Redraw". Staff menu: tap the top-left corner **5 times**, then enter the PIN (default `1234`). |
+
+## How it works
+
+- **The database decides everything.** `raffle_draw()` (a Supabase database function) picks the prize, weighted by remaining stock like tickets in a box, and a random attendee from the roles that are switched on. It takes the prize out of stock and saves the draw, all in one locked step. Two taps cannot make two draws, and reloading a page changes nothing.
+- **Each attendee can win once.** Anyone drawn before, including winners marked "not here", is never drawn again.
+- **Live link.** The TV hears about a new draw instantly (Supabase Realtime). It also checks every 4 seconds, so a dropped connection never loses a draw. The dot in the TV's bottom-left corner is green when live, amber when polling, and red when offline.
+- **One draw at a time.** The tablet's button stays locked until the TV has finished showing the draw. If the TV is closed or crashed, the tablet says "TV not connected" and refuses to draw. A draw stuck on a crashed TV stops blocking after the reveal time plus 45 seconds.
+- **Redraw.** If the winner isn't there, press **Winner not here? Redraw** on the tablet. The person is marked absent, and a new winner is drawn for the same prize. The stock is unchanged.
+- **Attendees** come from the Eventegration attendee directory (`GET /app/attendees`) through the `eventegration` Edge Function. That function signs in to Eventegration with a staff attendee's login. The login token stays in the database, never on the tablet.
+
+## Setup (once)
+
+### 1. Supabase
+1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it.
+2. In **Authentication → Users → Add user**, create one device account, for example `raffle-device@yourcompany.com`, with a strong password. Tick **Auto confirm**.
+3. In **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
+4. Deploy the Edge Function with **JWT verification off**:
+   - CLI: `supabase functions deploy eventegration --no-verify-jwt --project-ref nzzsztakkwmolehwtaom`
+   - or in the dashboard, **Edge Functions → Deploy a new function → Via Editor**: name it `eventegration`, paste [`supabase/functions/eventegration/index.ts`](supabase/functions/eventegration/index.ts), deploy, then in its **Details** turn off "Verify JWT".
+
+`config.js` holds the project URL and the **publishable** key. Never put the secret (service-role) key in this project.
+
+### 2. Eventegration
+- The organiser must switch on the app API for the event, and must **publish to the attendee directory** every role that should be in the draw. A role that isn't published never shows up. Publishing a role also shows it in the attendee app's directory.
+- You need a staff attendee login (email code or password) for the event. Crew, staff and organiser roles cannot sign in, so use an attendee role, such as an exhibitor or delegate registration.
+
+### 3. Tablet staff menu
+1. **Eventegration** tab: enter the event ID, then **Save & check**. Sign in with the staff attendee's email, then the code or password.
+2. **Roles** tab: **Refresh attendee list**, then switch each role on or off.
+3. **Prizes** tab: **Reset raffle** loads [`prizes.js`](prizes.js) at full stock.
+4. **Settings** tab: change the PIN, how long the TV shows each result, and how the winner's name is shown.
 
 ## Run it
-Double-click `start.bat`, or run `node server.js` and open http://localhost:8080.
-Everything (three.js, textures, fonts) is stored locally, so no internet is needed at the event.
+Double-click `start.bat`, or run `node server.js`. It prints the TV and tablet addresses, including the ones for other devices on the same Wi-Fi. Each device signs in once with the device account.
 
-## Controls
-- **DRAW** button, or **Space**/**Enter**: draw a ticket. The same keys start the next draw.
-- **F** or ⛶: fullscreen.
-- ⚙ (bottom-right): prize stock, recent winners, and stock reset.
+The pages are plain static files, so any static host also works (HTTPS recommended). Internet is required: Supabase is the link between the tablet and the TV.
+
+**Devices:** TV mini PC: `chrome --kiosk --autoplay-policy=no-user-gesture-required http://<host>:8080/`. Tablet: Fully Kiosk Browser (Android) or Guided Access (iPad) on `http://<host>:8080/kiosk`.
 
 ## Prizes
-Edit `prizes.js`. Each prize's chance is its remaining quantity divided by all remaining prizes, like real tickets in a box. Stock is saved in the browser, so a page refresh doesn't reset it. Editing the prize list resets the stock automatically.
+Edit [`prizes.js`](prizes.js), then **Reset raffle** from the tablet's staff menu. Each prize's chance is its remaining quantity divided by all remaining prizes.
+
+## Files
+```
+index.html, main.js, style.css   TV page (three.js scene)
+kiosk.html, kiosk.js, kiosk.css  tablet
+backend.js                       Supabase connection, device sign-in, live updates (shared)
+config.js                        Supabase URL + publishable key
+prizes.js                        event title + prize list
+supabase/migrations/             database tables, security and draw functions
+supabase/functions/eventegration Edge Function: Eventegration sign-in + attendee download
+server.js, start.bat             tiny local web server
+```
 
 ## Assets
-- three.js r170 (MIT)
+- three.js r170 (MIT), supabase-js 2.120 (MIT), both stored locally in `vendor/`
 - Wood textures and the `royal_esplanade` HDR environment map from the three.js examples
 - Cinzel and Poppins fonts (SIL Open Font License)
 - Sounds are generated in the browser with Web Audio

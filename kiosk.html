@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#07040f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Raffle Control</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎟️</text></svg>">
+  <link rel="stylesheet" href="kiosk.css">
+  <script src="config.js"></script>
+  <script src="vendor/supabase/supabase.js"></script>
+</head>
+<body>
+  <!-- Staff tablet: starts draws on the TV (index.html). Staff menu: tap the top-left corner 5 times. -->
+  <div id="secret" aria-hidden="true"></div>
+
+  <header class="top">
+    <div>
+      <div class="sub" id="eventSub"></div>
+      <h1 id="eventTitle"></h1>
+    </div>
+    <div class="pills">
+      <span class="pill" id="screenPill">TV …</span>
+      <span class="dot polling" id="linkDot" title="Connecting…"></span>
+    </div>
+  </header>
+
+  <main>
+    <button id="drawBtn" disabled><span id="drawLabel">DRAW</span></button>
+    <p id="message" class="message">Connecting…</p>
+    <p id="stats" class="stats"></p>
+
+    <section id="lastCard" class="card hidden">
+      <div class="card-head">Last winner <span id="lastNo"></span></div>
+      <div class="winner" id="lastName"></div>
+      <div class="company" id="lastCompany"></div>
+      <div class="prize" id="lastPrize"></div>
+      <button id="redrawBtn" class="ghost">Winner not here? Redraw</button>
+    </section>
+  </main>
+
+  <!-- PIN -->
+  <div id="pinBox" class="modal hidden">
+    <form class="sheet small" id="pinForm">
+      <h2>Staff menu</h2>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+      <p class="err" id="pinErr"></p>
+      <div class="row"><button type="button" class="ghost" id="pinCancel">Cancel</button><button>Open</button></div>
+    </form>
+  </div>
+
+  <!-- Confirm -->
+  <div id="askBox" class="modal hidden">
+    <div class="sheet small">
+      <p id="askText"></p>
+      <div class="row"><button type="button" class="ghost" id="askNo">Cancel</button><button type="button" id="askYes">Yes</button></div>
+    </div>
+  </div>
+
+  <!-- Staff panel -->
+  <div id="staff" class="modal hidden">
+    <div class="sheet wide">
+      <div class="staff-head">
+        <nav id="tabs">
+          <button data-tab="roles" class="on">Roles</button>
+          <button data-tab="prizes">Prizes</button>
+          <button data-tab="winners">Winners</button>
+          <button data-tab="event">Eventegration</button>
+          <button data-tab="settings">Settings</button>
+        </nav>
+        <button class="ghost" id="staffClose">Close</button>
+      </div>
+
+      <section data-panel="roles">
+        <p class="meta" id="syncInfo"></p>
+        <div class="row left"><button id="syncBtn">Refresh attendee list</button><span class="note" id="syncMsg"></span></div>
+        <div id="roleList" class="list"></div>
+        <p class="meta">Only roles the organiser published to the Eventegration attendee directory appear here. A role that is switched off is never drawn.</p>
+      </section>
+
+      <section data-panel="prizes" hidden>
+        <table><thead><tr><th>Prize</th><th>Left</th><th>Total</th></tr></thead><tbody id="prizeBody"></tbody></table>
+        <p class="meta" id="prizeMeta"></p>
+        <div class="row left"><button class="danger" id="resetBtn">Reset raffle</button></div>
+        <p class="meta">Reset loads the prizes and quantities from <code>prizes.js</code> at full stock and clears the winners list. Attendees and role switches are kept.</p>
+      </section>
+
+      <section data-panel="winners" hidden>
+        <div class="row left"><button id="csvBtn">Export CSV</button></div>
+        <table><thead><tr><th>No.</th><th>Time</th><th>Winner</th><th>Prize</th><th></th></tr></thead><tbody id="winnerBody"></tbody></table>
+      </section>
+
+      <section data-panel="event" hidden>
+        <h3>Event</h3>
+        <form class="row left" id="eventForm">
+          <input id="eventId" placeholder="Event ID" inputmode="numeric">
+          <button>Save &amp; check</button>
+        </form>
+        <p class="note" id="eventMsg"></p>
+
+        <h3>Eventegration sign-in</h3>
+        <p class="meta">The attendee list is read with a staff attendee's own Eventegration login. The login is kept on the server, never on this tablet.</p>
+        <p class="note" id="accountMsg"></p>
+        <div id="signinFlow">
+          <form class="row left" id="emailForm">
+            <input id="eeEmail" type="email" placeholder="Registered email" autocomplete="off">
+            <button>Continue</button>
+          </form>
+          <div id="roleChoice" class="row left" hidden></div>
+          <form class="row left" id="codeForm" hidden>
+            <input id="eeCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from the email">
+            <button>Sign in</button>
+            <button type="button" class="ghost" id="sendCode">Email me a code</button>
+          </form>
+          <form class="row left" id="pwForm" hidden>
+            <input id="eePassword" type="password" placeholder="Password" autocomplete="off">
+            <button>Sign in with password</button>
+          </form>
+          <p class="err" id="eeErr"></p>
+        </div>
+        <div class="row left"><button class="ghost" id="disconnectBtn" hidden>Sign out of Eventegration</button></div>
+      </section>
+
+      <section data-panel="settings" hidden>
+        <form id="settingsForm" class="grid">
+          <label>Show the result on the TV for <input id="revealSec" type="number" min="3" max="120"> seconds</label>
+          <label>Winner's name on the TV
+            <select id="nameStyle"><option value="full">Full name</option><option value="short">First name + initial</option></select>
+          </label>
+          <label class="check"><input id="showCompany" type="checkbox"> Show the winner's company</label>
+          <label>New staff PIN <input id="newPin" type="password" inputmode="numeric" placeholder="Leave empty to keep"></label>
+          <div class="row left"><button>Save</button><span class="note" id="settingsMsg"></span></div>
+        </form>
+        <div class="row left"><button class="ghost" id="signOutDevice">Sign this tablet out</button></div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="kiosk.js"></script>
+</body>
+</html>

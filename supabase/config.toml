@@ -1,0 +1,6 @@
+# Used by the Supabase CLI when deploying the Edge Function.
+project_id = "nzzsztakkwmolehwtaom"
+
+[functions.eventegration]
+# The function checks the device's session and the staff PIN itself.
+verify_jwt = false
