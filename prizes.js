@@ -11,7 +11,7 @@
 //
 //  The live stock is kept in Supabase (table raffle_prizes), not here.
 //  After changing this list, load it from the tablet:
-//  staff menu (tap the top-left corner 5 times) → Prizes → Reset raffle.
+//  staff menu (hold the RHIC logo for 7 seconds) → Prizes → Reset raffle.
 //  Reset puts every prize back to full stock and clears the winners list.
 
 export const EVENT = {

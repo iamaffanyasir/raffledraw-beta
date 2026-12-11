@@ -105,13 +105,19 @@ function ask(text) {
   });
 }
 
-// ------------------------------------------------------------------ staff menu: 5 quick taps top-left, then PIN
-let taps = [], pin = null, staffIdle;
-$('secret').addEventListener('pointerdown', () => {
-  const now = Date.now();
-  taps = [...taps.filter((t) => now - t < 2500), now];
-  if (taps.length >= 5) { taps = []; openPin(); }
+// ------------------------------------------------------------------ staff menu: hold the RHIC logo 7 s, then PIN
+const HOLD_MS = 7000;
+let pin = null, staffIdle, holdTimer = null;
+const logo = $('brandLogo');
+function stopHold() { clearTimeout(holdTimer); holdTimer = null; }
+logo.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  logo.setPointerCapture?.(ev.pointerId); // keep tracking even if the finger drifts a little
+  stopHold();
+  holdTimer = setTimeout(() => { holdTimer = null; openPin(); }, HOLD_MS);
 });
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) logo.addEventListener(type, stopHold);
+logo.addEventListener('contextmenu', (ev) => ev.preventDefault()); // no "save image" menu on a long press
 function openPin() {
   $('pinInput').value = ''; $('pinErr').textContent = '';
   $('pinBox').classList.remove('hidden');

@@ -13,11 +13,10 @@
   <script src="vendor/supabase/supabase.js"></script>
 </head>
 <body>
-  <!-- Staff tablet: starts draws on the TV (index.html). Staff menu: tap the top-left corner 5 times. -->
-  <div id="secret" aria-hidden="true"></div>
-
+  <!-- Staff tablet: starts draws on the TV (index.html). Staff menu: hold the RHIC logo for 7 seconds, then the PIN. -->
   <header class="top">
-    <div>
+    <img id="brandLogo" class="brand" src="assets/brand/rhic-logo.png" alt="The Royal Hospital International Congress" draggable="false">
+    <div class="titles">
       <div class="sub" id="eventSub"></div>
       <h1 id="eventTitle"></h1>
     </div>

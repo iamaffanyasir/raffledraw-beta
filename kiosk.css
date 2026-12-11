@@ -10,10 +10,13 @@ body { background: radial-gradient(ellipse at 50% 40%, #241341 0%, #07040f 70%);
 button, input, select { font: inherit; }
 .hidden, [hidden] { display: none !important; }
 
-#secret { position: fixed; left: 0; top: 0; width: 90px; height: 90px; z-index: 20; }
+/* RHIC logo: holding it for 7 seconds opens the staff PIN. No visible hint on purpose. */
+.brand { height: clamp(44px, 7vh, 72px); width: auto; flex: none; touch-action: none;
+  -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; }
 
 /* ---------- header ---------- */
-.top { display: flex; justify-content: space-between; align-items: center; padding: 3vh 4vw 0; gap: 16px; }
+.top { display: flex; align-items: center; padding: 3vh 4vw 0; gap: 20px; }
+.top .titles { flex: 1; min-width: 0; }
 .top .sub { font-size: 13px; letter-spacing: .3em; color: #e9d9ff; opacity: .7; text-transform: uppercase; }
 .top h1 { margin: .1em 0 0; font-family: 'Cinzel', serif; font-size: clamp(22px, 3.4vw, 40px);
   background: linear-gradient(180deg, var(--gold1) 10%, var(--gold2) 50%, var(--gold3) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }

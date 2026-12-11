@@ -5,7 +5,7 @@ A 3D lucky draw for events. A TV on the wall shows a glass box full of folded ti
 | Page | Device | What it does |
 |---|---|---|
 | `/` (`index.html`) | TV, full screen | No buttons. Plays each draw, shows the result for a few seconds, then resets by itself. |
-| `/kiosk` (`kiosk.html`) | Staff tablet | Big DRAW button, last winner, "Winner not here? Redraw". Staff menu: tap the top-left corner **5 times**, then enter the PIN (default `1234`). |
+| `/kiosk` (`kiosk.html`) | Staff tablet | Big DRAW button, last winner, "Winner not here? Redraw". Staff menu: press and hold the **RHIC logo for 7 seconds**, then enter the PIN (default `1234`). There is no visible settings button. |
 
 ## How it works
 
@@ -32,7 +32,7 @@ A 3D lucky draw for events. A TV on the wall shows a glass box full of folded ti
 - The organiser must switch on the app API for the event, and must **publish to the attendee directory** every role that should be in the draw. A role that isn't published never shows up. Publishing a role also shows it in the attendee app's directory.
 - You need a staff attendee login (email code or password) for the event. Crew, staff and organiser roles cannot sign in, so use an attendee role, such as an exhibitor or delegate registration.
 
-### 3. Tablet staff menu
+### 3. Tablet staff menu (hold the RHIC logo 7 seconds, then the PIN)
 1. **Eventegration** tab: enter the event ID, then **Save & check**. Sign in with the staff attendee's email, then the code or password.
 2. **Roles** tab: **Refresh attendee list**, then switch each role on or off.
 3. **Prizes** tab: **Reset raffle** loads [`prizes.js`](prizes.js) at full stock.
