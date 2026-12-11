@@ -65,7 +65,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0b0618, 14, 34);
+scene.fog = new THREE.Fog(0x081a2b, 14, 34);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 100);
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
@@ -86,21 +86,58 @@ function canvasTex(w, h, draw, srgb = true) {
   return t;
 }
 
-scene.background = canvasTex(1024, 1024, (g, w, h) => {
-  const gr = g.createRadialGradient(w / 2, h * 0.42, 30, w / 2, h / 2, w * 0.72);
-  gr.addColorStop(0, '#45246f'); gr.addColorStop(0.4, '#1d0f3a'); gr.addColorStop(1, '#05030b');
+// RHIC backdrop: the congress navy, its Oman photographs as tall arched windows on either
+// side of the stage, and its mark faintly in the corners. Drawn at 16:9 (the TV) and redrawn
+// once the pictures have loaded.
+const RHIC = { navy900: '#081a2b', navy800: '#0d2c49', navy700: '#124166', blue: '#227ec2', teal: '#23ad9e', tealLight: '#7ed9cd' };
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+const backdropImgs = Promise.all([1, 2, 3, 4, 5].map((n) => loadImg(`assets/rhic/oman-slat-${n}.jpg`)).concat(loadImg('assets/rhic/rhic-mark.png')));
+function drawBackdrop(g, w, h, imgs = []) {
+  const gr = g.createRadialGradient(w / 2, h * 0.45, 40, w / 2, h / 2, w * 0.62);
+  gr.addColorStop(0, RHIC.navy700); gr.addColorStop(0.45, RHIC.navy800); gr.addColorStop(0.8, RHIC.navy900); gr.addColorStop(1, '#030b14');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
+
+  // arched windows: two on each side, the outer ones smaller, so the glass box keeps the middle
+  const slats = imgs.slice(0, 5), mark = imgs[5];
+  const arch = (x, y, aw, ah) => { g.beginPath(); g.moveTo(x, y + ah); g.lineTo(x, y + aw / 2); g.arc(x + aw / 2, y + aw / 2, aw / 2, Math.PI, 0); g.lineTo(x + aw, y + ah); g.closePath(); };
+  const windows = [[150, 250, 150, 545, 0], [360, 160, 190, 690, 1], [w - 550, 160, 190, 690, 3], [w - 300, 250, 150, 545, 4]];
+  for (const [x, y, aw, ah, n] of windows) {
+    g.save(); arch(x, y, aw, ah); g.clip();
+    const img = slats[n] || slats.find(Boolean);
+    if (img) { g.globalAlpha = 0.34; const sc = Math.max(aw / img.width, ah / img.height); g.drawImage(img, x + (aw - img.width * sc) / 2, y, img.width * sc, img.height * sc); g.globalAlpha = 1; }
+    const fade = g.createLinearGradient(0, y, 0, y + ah); // tinted navy, melting into the floor
+    fade.addColorStop(0, 'rgba(13,44,73,0.35)'); fade.addColorStop(0.65, 'rgba(8,26,43,0.55)'); fade.addColorStop(1, 'rgba(8,26,43,1)');
+    g.fillStyle = fade; g.fillRect(x, y, aw, ah);
+    g.restore();
+    g.save(); arch(x, y, aw, ah); g.strokeStyle = 'rgba(126,217,205,0.35)'; g.lineWidth = 3; g.stroke();
+    arch(x - 12, y - 12, aw + 24, ah + 12); g.strokeStyle = 'rgba(34,126,194,0.22)'; g.lineWidth = 2; g.stroke(); g.restore();
+  }
+
+  // the RHIC mark, very faint, in two corners
+  if (mark) {
+    g.globalAlpha = 0.07;
+    g.drawImage(mark, -120, h - 420, 600, 600 * mark.height / mark.width);
+    g.save(); g.translate(w + 120, 60); g.scale(-1, 1); g.drawImage(mark, 0, 0, 520, 520 * mark.height / mark.width); g.restore();
+    g.globalAlpha = 1;
+  }
+
+  // soft stage light from above, in teal and blue
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 14; i++) { // soft stage light beams
-    const x = w / 2 + (i - 6.5) * 70;
+  for (let i = 0; i < 14; i++) {
+    const x = w / 2 + (i - 6.5) * 90;
     const lg = g.createLinearGradient(x, 0, w / 2, h * 0.8);
-    lg.addColorStop(0, 'rgba(255,220,160,0.05)'); lg.addColorStop(1, 'rgba(255,220,160,0)');
-    g.fillStyle = lg; g.beginPath(); g.moveTo(x - 18, 0); g.lineTo(x + 18, 0); g.lineTo(w / 2 + (i - 6.5) * 10, h * 0.8); g.fill();
+    lg.addColorStop(0, i % 2 ? 'rgba(126,217,205,0.05)' : 'rgba(120,180,240,0.05)'); lg.addColorStop(1, 'rgba(126,217,205,0)');
+    g.fillStyle = lg; g.beginPath(); g.moveTo(x - 22, 0); g.lineTo(x + 22, 0); g.lineTo(w / 2 + (i - 6.5) * 12, h * 0.8); g.fill();
   }
-  for (let i = 0; i < 220; i++) { // distant sparkles
-    g.fillStyle = `rgba(255,${200 + Math.random() * 55 | 0},${150 + Math.random() * 100 | 0},${Math.random() * 0.5})`;
-    g.beginPath(); g.arc(Math.random() * w, Math.random() * h * 0.7, Math.random() * 1.6, 0, 7); g.fill();
+  for (let i = 0; i < 260; i++) { // distant sparkles
+    g.fillStyle = `rgba(${190 + Math.random() * 65 | 0},${225 + Math.random() * 30 | 0},255,${Math.random() * 0.45})`;
+    g.beginPath(); g.arc(Math.random() * w, Math.random() * h * 0.7, Math.random() * 1.8, 0, 7); g.fill();
   }
+  g.globalCompositeOperation = 'source-over';
+}
+scene.background = canvasTex(1920, 1080, (g, w, h) => drawBackdrop(g, w, h));
+const backdropReady = backdropImgs.then((imgs) => {
+  const c = scene.background.image; drawBackdrop(c.getContext('2d'), c.width, c.height, imgs); scene.background.needsUpdate = true;
 });
 
 const glowTex = canvasTex(128, 128, (g, w) => {
@@ -140,18 +177,18 @@ scene.environmentIntensity = 0.85;
 const fontsReady = Promise.all(['700 64px Cinzel', '400 20px Poppins', '700 20px Poppins'].map((f) => document.fonts.load(f)));
 
 // ------------------------------------------------------------------ lights
-scene.add(new THREE.HemisphereLight(0x9a7cff, 0x140a20, 0.4));
+scene.add(new THREE.HemisphereLight(0x7ec8e6, 0x081a2b, 0.45));
 const key = new THREE.SpotLight(0xfff1d6, 3.2, 0, Math.PI / 7, 0.55, 0);
 key.position.set(3.5, 10, 5.5); key.target.position.set(0, 1, 0);
 key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005; key.shadow.camera.near = 4; key.shadow.camera.far = 22;
 scene.add(key, key.target);
-for (const [color, x] of [[0xff4fd8, -6], [0x4fc3ff, 6]]) {
+for (const [color, x] of [[0x23ad9e, -6], [0x227ec2, 6]]) {
   const rim = new THREE.SpotLight(color, 3.5, 0, Math.PI / 9, 0.6, 0);
   rim.position.set(x, 5, -5); rim.target.position.set(0, 1.3, 0);
   scene.add(rim, rim.target);
 }
-const fill = new THREE.DirectionalLight(0xd9ccff, 0.5); fill.position.set(-4, 3, 7); scene.add(fill);
-const jarLight = new THREE.PointLight(0xff9de2, 0, 4, 1.2); jarLight.position.set(0, 1.2, 0); scene.add(jarLight);
+const fill = new THREE.DirectionalLight(0xd6ecff, 0.5); fill.position.set(-4, 3, 7); scene.add(fill);
+const jarLight = new THREE.PointLight(0x7ed9cd, 0, 4, 1.2); jarLight.position.set(0, 1.2, 0); scene.add(jarLight);
 const heroLight = new THREE.PointLight(0xffd27a, 0, 5, 1.2); scene.add(heroLight);
 
 // ------------------------------------------------------------------ stage
@@ -160,7 +197,7 @@ const woodMat = new THREE.MeshStandardMaterial({
   bumpMap: loadTex('assets/textures/wood_bump.jpg', false, 2), bumpScale: 0.8, color: 0x7a4a34, roughness: 1,
 });
 const goldMat = new THREE.MeshStandardMaterial({ color: 0xf2c46a, metalness: 1, roughness: 0.22 });
-const velvetMat = new THREE.MeshPhysicalMaterial({ color: 0x3c0d3f, roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(0xff7ad9), sheenRoughness: 0.45 });
+const velvetMat = new THREE.MeshPhysicalMaterial({ color: 0x0d2c49, roughness: 0.9, sheen: 1, sheenColor: new THREE.Color(0x4f9ed8), sheenRoughness: 0.45 });
 
 const table = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.14, 96), woodMat);
 table.position.y = -0.07; table.receiveShadow = true; scene.add(table);
@@ -170,7 +207,7 @@ for (const y of [0, -0.14]) {
 }
 const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.55, 1.5, 96), velvetMat);
 pedestal.position.y = -0.14 - 0.75; pedestal.receiveShadow = true; scene.add(pedestal);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x150b24, roughness: 0.35, metalness: 0.3 }));
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x081a2b, roughness: 0.35, metalness: 0.3 }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -1.64; floor.receiveShadow = true; scene.add(floor);
 
 // ------------------------------------------------------------------ glass box
@@ -183,7 +220,7 @@ const HOLE_R = 0.5;          // round opening in the lid
 const plinth = new THREE.Mesh(new THREE.BoxGeometry(2 * HB + 0.3, BOX_Y0, 2 * HB + 0.3), goldMat);
 plinth.position.y = BOX_Y0 / 2; plinth.castShadow = plinth.receiveShadow = true; scene.add(plinth);
 const drawPlate = (g, w, h) => {
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a1240'); gr.addColorStop(1, '#14081f');
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#124166'); gr.addColorStop(1, '#081a2b');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.strokeStyle = '#f2c46a'; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20);
   g.fillStyle = '#f7d77f'; g.font = '700 64px Cinzel'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -382,7 +419,7 @@ for (const [geo, flip] of [[halfA, false], [halfB, true]]) {
   geo.computeVertexNormals();
 }
 halfB.rotateX(FOLD);
-const TICKET_COLORS = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#9b5de5', '#3a86ff', '#ff006e', '#06d6a0', '#ffbe0b', '#fb5607', '#f15bb5', '#00bbf9'];
+const TICKET_COLORS = ['#23ad9e', '#227ec2', '#7ed9cd', '#e9c46a', '#1e9789', '#4f9ed8', '#f2c14e', '#124166', '#5fc4b8', '#ffffff', '#2f8fd0', '#c8961e'];
 const N = 60;
 const ticketMesh = new THREE.InstancedMesh(mergeGeos([halfA, halfB]),
   new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5, side: THREE.DoubleSide }), N);
@@ -676,7 +713,7 @@ function frame() {
   updateTweens(dt);
   updateTickets(dt, elapsed);
   if (trail && hero.visible) sparkles.emit(hero.position, 4, { speed: 0.35, size: 0.045, life: 1.1, spread: 0.12, up: -0.1 });
-  if (mix > 0.3) sparkles.emit(V(rand(-0.6, 0.6), rand(0.4, 1.8), rand(-0.6, 0.6)), 1, { speed: 0.4, size: 0.035, color: [2.0, 1.0, 2.2] });
+  if (mix > 0.3) sparkles.emit(V(rand(-0.6, 0.6), rand(0.4, 1.8), rand(-0.6, 0.6)), 1, { speed: 0.4, size: 0.035, color: [0.9, 2.0, 2.0] });
   sparkles.update(dt);
   if (floatBase) {
     hero.position.copy(floatBase); hero.position.y += Math.sin(elapsed * 1.6) * 0.025;
@@ -694,7 +731,7 @@ function frame() {
 
 // ------------------------------------------------------------------ boot
 const sample = { draw_no: 0, role: 'visitor', attendee_id: '0', winner_name: 'Lucky Winner', winner_company: 'Company', winner_designation: 'Designation', winner_country: 'Oman' };
-Promise.all([assetsReady, fontsReady, signedIn('screen')]).then(async () => {
+Promise.all([assetsReady, fontsReady, backdropReady, signedIn('screen')]).then(async () => {
   drawOuter(); outerTex.needsUpdate = true;
   drawPlate(plateTex.image.getContext('2d'), 1024, 128); plateTex.needsUpdate = true;
   await loadSettings().catch(() => {});

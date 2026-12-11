@@ -104,7 +104,7 @@ export function keepAwake() {
 }
 
 /** A steady colour per role, so a role always looks the same on the TV and the tablet. */
-const ROLE_COLORS = ['#c8961e', '#8d3fd6', '#d6336c', '#1c8f7a', '#2f6fd6', '#d9622b', '#5b8c1f', '#b8327a'];
+const ROLE_COLORS = ['#1e9789', '#227ec2', '#124166', '#b07a12', '#0e7490', '#2a5f9e', '#3d8f5c', '#9a3b5b']; // RHIC teal, blue, navy + companions
 export function roleColor(role) {
   let h = 0;
   for (const c of String(role || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;

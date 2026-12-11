@@ -2,21 +2,22 @@
 @font-face { font-family: 'Poppins'; font-weight: 400; src: url('assets/fonts/poppins-400.woff2') format('woff2'); }
 @font-face { font-family: 'Poppins'; font-weight: 700; src: url('assets/fonts/poppins-700.woff2') format('woff2'); }
 
-:root { --gold1: #fff2b8; --gold2: #f2c14e; --gold3: #b07a12; }
+:root { --gold1: #fff2b8; --gold2: #f2c14e; --gold3: #b07a12; --navy: #081a2b; --teal: #23ad9e; --teal-light: #7ed9cd; --blue: #227ec2; }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #07040f; color: #fff; font-family: 'Poppins', system-ui, sans-serif; user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--navy); color: #fff; font-family: 'Poppins', system-ui, sans-serif; user-select: none; }
 #scene, #confetti { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #confetti { pointer-events: none; z-index: 5; }
 #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 1;
   background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.65) 100%); transition: background .8s; }
-body.revealed #vignette { background: radial-gradient(ellipse at center, rgba(10,5,25,.25) 25%, rgba(0,0,0,.8) 100%); }
+body.revealed #vignette { background: radial-gradient(ellipse at center, rgba(8,26,43,.25) 25%, rgba(2,8,14,.82) 100%); }
 
 .hidden { opacity: 0 !important; pointer-events: none !important; transform: translateY(16px) scale(.98); }
 
 /* ---------- title ---------- */
 #title { position: fixed; top: 3.5vh; left: 0; right: 0; text-align: center; z-index: 3; pointer-events: none; transition: opacity .6s, transform .6s; }
-#title .sub { font-size: clamp(12px, 1.4vw, 18px); letter-spacing: .35em; color: #e9d9ff; opacity: .8; text-transform: uppercase; }
+#title .logo { display: block; height: clamp(56px, 9vh, 120px); width: auto; margin: 0 auto 1.2vh; filter: drop-shadow(0 0 18px rgba(126,217,205,.35)) drop-shadow(0 4px 12px rgba(0,0,0,.5)); }
+#title .sub { font-size: clamp(12px, 1.4vw, 18px); letter-spacing: .35em; color: var(--teal-light); opacity: .8; text-transform: uppercase; }
 #title h1 { margin: .2em 0 0; font-family: 'Cinzel', serif; font-size: clamp(30px, 5vw, 72px); letter-spacing: .06em;
   background: linear-gradient(180deg, var(--gold1) 10%, var(--gold2) 50%, var(--gold3) 95%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -25,7 +26,7 @@ body.busy #title { opacity: 0; transform: translateY(-20px); }
 
 /* ---------- idle hint ---------- */
 #controls { position: fixed; left: 0; right: 0; bottom: 6vh; display: flex; flex-direction: column; align-items: center; gap: 14px; z-index: 3; transition: opacity .5s, transform .5s; }
-.hint { margin: 0; font-size: clamp(16px, 1.6vw, 24px); color: #d9c8f5; opacity: .85; letter-spacing: .12em; animation: breathe 3.2s ease-in-out infinite; }
+.hint { margin: 0; font-size: clamp(16px, 1.6vw, 24px); color: #bfe7ef; opacity: .85; letter-spacing: .12em; animation: breathe 3.2s ease-in-out infinite; }
 @keyframes breathe { 0%,100% { opacity: .55; } 50% { opacity: .95; } }
 
 /* ---------- result ---------- */
@@ -36,7 +37,7 @@ body.busy #title { opacity: 0; transform: translateY(-20px); }
   background: linear-gradient(180deg, var(--gold1) 10%, var(--gold2) 50%, var(--gold3) 95%);
   -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 24px rgba(242,193,78,.5)); }
 .tier { display: inline-block; margin-top: 6px; padding: 6px 22px; border-radius: 999px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; font-size: clamp(12px, 1.3vw, 17px); background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); }
-.won { font-size: clamp(20px, 2.6vw, 38px); color: #f3eaff; padding: 0 4vw; }
+.won { font-size: clamp(20px, 2.6vw, 38px); color: #e6f4fa; padding: 0 4vw; }
 .won b { color: var(--gold2); display: block; }
 .won span { display: block; font-size: .7em; opacity: .85; margin-top: .2em; }
 .won span:empty { display: none; }
@@ -54,7 +55,13 @@ body.busy #title { opacity: 0; transform: translateY(-20px); }
 #linkDot.offline { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
 
 /* ---------- loader ---------- */
-#loader { position: fixed; inset: 0; z-index: 10; background: #07040f; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; transition: opacity .8s; color: #cbb8ee; }
+#loader { position: fixed; inset: 0; z-index: 10; background: radial-gradient(ellipse at 50% 45%, #124166 0%, var(--navy) 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; transition: opacity .8s; color: var(--teal-light); }
+#loader .logo { height: clamp(70px, 12vh, 140px); width: auto; margin-bottom: 2vh; }
 #loader.done { opacity: 0; pointer-events: none; }
-.spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid rgba(242,193,78,.2); border-top-color: var(--gold2); animation: spin 1s linear infinite; }
+.spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid rgba(126,217,205,.2); border-top-color: var(--teal); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* small RHIC logo that stays during a draw, when the title is hidden */
+#cornerLogo { position: fixed; top: 3vh; left: 3vw; z-index: 3; height: clamp(36px, 6vh, 70px); width: auto; opacity: 0; transition: opacity .6s; pointer-events: none;
+  filter: drop-shadow(0 2px 10px rgba(0,0,0,.5)); }
+body.busy #cornerLogo { opacity: .9; }
