@@ -98,7 +98,9 @@ async function sync() {
   const started = new Date().toISOString();
 
   // One list across every published role, 200 at a time. nextCursor is null at the end.
-  const people: any[] = [];
+  // Keyed by role + id: the directory can list the same person twice (on two pages, or twice
+  // on one), and one upsert must not touch the same row twice.
+  const byKey = new Map<string, any>();
   const roleOrder: string[] = [];
   let offset = 0, published = true;
   for (let page = 0; page < 1000; page++) {
@@ -116,7 +118,14 @@ async function sync() {
     for (const a of r.attendees ?? []) {
       if (!a?.role || a.id == null) continue;
       if (!roleOrder.includes(a.role)) roleOrder.push(a.role);
-      people.push({ role: a.role, attendee_id: String(a.id), name: a.name ?? null, company: a.company ?? null, designation: a.designation ?? null, active: true, synced_at: started });
+      const key = `${a.role}\u0000${a.id}`;
+      const prev = byKey.get(key);
+      byKey.set(key, {
+        role: a.role, attendee_id: String(a.id),
+        name: a.name ?? prev?.name ?? null, company: a.company ?? prev?.company ?? null,
+        designation: a.designation ?? prev?.designation ?? null, country: a.country ?? prev?.country ?? null,
+        active: true, synced_at: started,
+      });
     }
     if (r.nextCursor == null || r.nextCursor === '') break;
     const next = Number(r.nextCursor);
@@ -124,6 +133,7 @@ async function sync() {
     offset = next;
   }
 
+  const people = [...byKey.values()];
   if (!people.length) {
     throw new Fail(409, published
       ? 'The directory came back empty. Check which roles the organiser published.'

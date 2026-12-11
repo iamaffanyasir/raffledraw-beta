@@ -1,7 +1,7 @@
 // Staff tablet: starts draws on the TV, redraws absent winners, and (behind the PIN)
-// manages roles, prizes, winners, the Eventegration sign-in and display settings.
-import { EVENT, PRIZES } from './prizes.js';
-import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, esc, errMsg, keepAwake } from './backend.js';
+// manages roles, winners, the Eventegration sign-in and display settings.
+import { EVENT } from './event.js';
+import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
 
 const $ = (id) => document.getElementById(id);
 $('eventTitle').textContent = EVENT.title;
@@ -24,8 +24,6 @@ function render() {
   if (!stats) block = 'Connecting…';
   else if (stats.busy || drawing) block = 'busy';
   else if (!stats.screen_online) block = 'The TV screen is not connected.';
-  else if (!stats.prizes_total) block = 'No prizes loaded. Open the staff menu → Prizes → Reset raffle.';
-  else if (!stats.prizes_left) block = 'All prizes have been given out.';
   else if (!stats.eligible) block = stats.attendees ? 'Nobody left to draw. Switch on more roles in the staff menu.' : 'No attendees yet. Open the staff menu → Roles → Refresh attendee list.';
 
   btn.disabled = !!block;
@@ -41,15 +39,15 @@ function render() {
   pill.textContent = stats?.screen_online ? 'TV connected' : 'TV not connected';
   pill.className = `pill ${stats?.screen_online ? 'ok' : 'bad'}`;
 
-  if (stats) $('stats').textContent = `${stats.eligible.toLocaleString()} attendees can still win · ${stats.prizes_left} of ${stats.prizes_total} prizes left`;
+  if (stats) $('stats').textContent = `${stats.eligible.toLocaleString()} attendees can still win · ${(stats.winners ?? 0).toLocaleString()} winner${stats.winners === 1 ? '' : 's'} so far`;
 
   const d = stats?.last_draw;
   $('lastCard').classList.toggle('hidden', !d);
   if (d) {
     $('lastNo').textContent = `· No. ${String(d.draw_no).padStart(4, '0')}`;
     $('lastName').textContent = winnerName(d, 'full');
-    $('lastCompany').textContent = [d.winner_company, roleLabel(d.role)].filter(Boolean).join(' · ');
-    $('lastPrize').textContent = `${d.prize_emoji} ${d.prize_name}`;
+    $('lastCompany').textContent = [d.winner_designation, d.winner_company, d.winner_country].filter(Boolean).join(' · ');
+    const tag = $('lastRole'); tag.textContent = roleLabel(d.role); tag.style.background = roleColor(d.role);
     const canRedraw = d.status === 'done' && !stats.busy && !drawing;
     $('redrawBtn').hidden = !canRedraw;
   }
@@ -87,7 +85,7 @@ $('drawBtn').addEventListener('click', async () => {
 $('redrawBtn').addEventListener('click', async () => {
   const d = stats?.last_draw;
   if (!d) return;
-  if (!(await ask(`Mark ${winnerName(d, 'full')} as not here and draw a new winner for ${d.prize_name}?`))) return;
+  if (!(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else?`))) return;
   drawing = true; render();
   try { await rpc('raffle_redraw', { p_draw_id: d.id }); }
   catch (e) { say(e.message, true, 6000); }
@@ -160,7 +158,7 @@ $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('butto
 const staffOpen = () => !$('staff').classList.contains('hidden');
 function loadTab() {
   if (!staffOpen()) return;
-  ({ roles: loadRoles, prizes: loadPrizes, winners: loadWinners, event: loadEvent, settings: loadSettingsTab })[tab]?.();
+  ({ roles: loadRoles, winners: loadWinners, event: loadEvent, settings: loadSettingsTab })[tab]?.();
 }
 async function readSettings() {
   const { data, error } = await sb.from('raffle_settings').select('*').eq('id', 1).single();
@@ -202,24 +200,6 @@ $('syncBtn').addEventListener('click', async () => {
   finally { btn.disabled = false; loadRoles(); refresh(); }
 });
 
-// ---------- prizes
-async function loadPrizes() {
-  const { data, error } = await sb.from('raffle_prizes').select('*').order('sort');
-  if (error) { $('prizeBody').innerHTML = `<tr><td colspan="3" class="err">${esc(errMsg(error))}</td></tr>`; return; }
-  $('prizeBody').innerHTML = data.map((p) => `<tr><td>${esc(p.emoji)} ${esc(p.name)} <small>${esc(p.tier)}</small></td><td class="num ${p.remaining ? '' : 'out'}">${p.remaining}</td><td class="num">${p.quantity}</td></tr>`).join('')
-    || '<tr><td colspan="3" class="meta">No prizes loaded yet. Press Reset raffle to load prizes.js.</td></tr>';
-  const left = data.reduce((s, p) => s + p.remaining, 0), total = data.reduce((s, p) => s + p.quantity, 0);
-  $('prizeMeta').textContent = `${left} of ${total} prizes left`;
-}
-$('resetBtn').addEventListener('click', async () => {
-  if (!(await ask('Reset the raffle? All prizes go back to full stock (from prizes.js) and the winners list is cleared. This cannot be undone.'))) return;
-  try {
-    await rpc('raffle_reset', { p_pin: pin, p_prizes: PRIZES.map(({ name, emoji, tier, color, quantity }) => ({ name, emoji, tier, color, quantity })) });
-    say('Raffle reset.', false, 4000);
-  } catch (e) { say(e.message, true, 6000); }
-  loadPrizes(); refresh();
-});
-
 // ---------- winners
 let winners = [];
 async function loadWinners() {
@@ -229,19 +209,26 @@ async function loadWinners() {
   $('winnerBody').innerHTML = data.map((d) => `<tr>
       <td>${String(d.draw_no).padStart(4, '0')}</td>
       <td>${new Date(d.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-      <td>${esc(winnerName(d, 'full'))}<br><small>${esc([d.winner_company, roleLabel(d.role), `#${d.attendee_id}`].filter(Boolean).join(' · '))}</small></td>
-      <td>${esc(d.prize_emoji)} ${esc(d.prize_name)}</td>
+      <td>${esc(winnerName(d, 'full'))}<br><small>${esc([d.winner_designation, d.winner_company, d.winner_country].filter(Boolean).join(' · '))}</small></td>
+      <td>${esc(roleLabel(d.role))}<br><small>#${esc(d.attendee_id)}</small></td>
       <td>${d.status === 'absent' ? '<span class="tag">not here</span>' : d.status === 'playing' ? '<span class="tag">on screen</span>' : ''}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="meta">No draws yet.</td></tr>';
 }
 $('csvBtn').addEventListener('click', async () => {
   await loadWinners();
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Draw no', 'Time', 'Name', 'Company', 'Role', 'Attendee id', 'Prize', 'Tier', 'Status'],
-    ...winners.slice().reverse().map((d) => [d.draw_no, new Date(d.created_at).toLocaleString(), d.winner_name, d.winner_company, d.role, d.attendee_id, d.prize_name, d.prize_tier, d.status === 'absent' ? 'not here' : d.status])];
+  const rows = [['Draw no', 'Time', 'Name', 'Designation', 'Company', 'Country', 'Role', 'Attendee id', 'Status'],
+    ...winners.slice().reverse().map((d) => [d.draw_no, new Date(d.created_at).toLocaleString(), d.winner_name, d.winner_designation, d.winner_company, d.winner_country, d.role, d.attendee_id, d.status === 'absent' ? 'not here' : d.status])];
   const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `raffle-winners-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.appendChild(a); a.click(); a.remove();
+});
+
+$('resetBtn').addEventListener('click', async () => {
+  if (!(await ask('Clear the winners list? Everyone can then be drawn again. Export the CSV first if you need it. This cannot be undone.'))) return;
+  try { await rpc('raffle_reset', { p_pin: pin }); say('Winners cleared.', false, 4000); }
+  catch (e) { say(e.message, true, 6000); }
+  loadWinners(); refresh();
 });
 
 // ---------- Eventegration
@@ -344,9 +331,9 @@ keepAwake();
 const setLink = (s) => { const d = $('linkDot'); d.className = `dot ${s}`; d.title = s; };
 setLink('polling');
 let debounce;
-watch(['raffle_draws', 'raffle_roles', 'raffle_prizes'], (table) => {
+watch(['raffle_draws', 'raffle_roles'], (table) => {
   clearTimeout(debounce);
-  debounce = setTimeout(() => { refresh(); if (staffOpen() && ((table === 'raffle_roles' && tab === 'roles') || (table === 'raffle_prizes' && tab === 'prizes') || (table === 'raffle_draws' && tab === 'winners'))) loadTab(); }, 150);
+  debounce = setTimeout(() => { refresh(); if (staffOpen() && ((table === 'raffle_roles' && tab === 'roles') || (table === 'raffle_draws' && tab === 'winners'))) loadTab(); }, 150);
 }, setLink);
 refresh();
 setInterval(refresh, 3000);

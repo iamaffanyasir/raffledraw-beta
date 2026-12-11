@@ -35,7 +35,7 @@
       <div class="card-head">Last winner <span id="lastNo"></span></div>
       <div class="winner" id="lastName"></div>
       <div class="company" id="lastCompany"></div>
-      <div class="prize" id="lastPrize"></div>
+      <span class="role-tag" id="lastRole"></span><br>
       <button id="redrawBtn" class="ghost">Winner not here? Redraw</button>
     </section>
   </main>
@@ -64,7 +64,6 @@
       <div class="staff-head">
         <nav id="tabs">
           <button data-tab="roles" class="on">Roles</button>
-          <button data-tab="prizes">Prizes</button>
           <button data-tab="winners">Winners</button>
           <button data-tab="event">Eventegration</button>
           <button data-tab="settings">Settings</button>
@@ -79,16 +78,11 @@
         <p class="meta">Only roles the organiser published to the Eventegration attendee directory appear here. A role that is switched off is never drawn.</p>
       </section>
 
-      <section data-panel="prizes" hidden>
-        <table><thead><tr><th>Prize</th><th>Left</th><th>Total</th></tr></thead><tbody id="prizeBody"></tbody></table>
-        <p class="meta" id="prizeMeta"></p>
-        <div class="row left"><button class="danger" id="resetBtn">Reset raffle</button></div>
-        <p class="meta">Reset loads the prizes and quantities from <code>prizes.js</code> at full stock and clears the winners list. Attendees and role switches are kept.</p>
-      </section>
 
       <section data-panel="winners" hidden>
-        <div class="row left"><button id="csvBtn">Export CSV</button></div>
-        <table><thead><tr><th>No.</th><th>Time</th><th>Winner</th><th>Prize</th><th></th></tr></thead><tbody id="winnerBody"></tbody></table>
+        <div class="row left"><button id="csvBtn">Export CSV</button><button class="danger" id="resetBtn">Clear winners</button></div>
+        <p class="meta">Clear winners empties this list so everyone can be drawn again. Attendees and role switches are kept.</p>
+        <table><thead><tr><th>No.</th><th>Time</th><th>Winner</th><th>Role</th><th></th></tr></thead><tbody id="winnerBody"></tbody></table>
       </section>
 
       <section data-panel="event" hidden>

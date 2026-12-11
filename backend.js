@@ -102,3 +102,17 @@ export function keepAwake() {
   get();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') get(); });
 }
+
+/** A steady colour per role, so a role always looks the same on the TV and the tablet. */
+const ROLE_COLORS = ['#c8961e', '#8d3fd6', '#d6336c', '#1c8f7a', '#2f6fd6', '#d9622b', '#5b8c1f', '#b8327a'];
+export function roleColor(role) {
+  let h = 0;
+  for (const c of String(role || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return ROLE_COLORS[h % ROLE_COLORS.length];
+}
+/** "Aisha Khan" → "AK". */
+export function initials(name) {
+  const p = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return '★';
+  return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
+}

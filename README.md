@@ -1,6 +1,6 @@
 # Lucky Raffle Draw (three.js + Supabase)
 
-A 3D lucky draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner** (a random attendee from the Eventegration attendee list) and their **prize**.
+A 3D lucky draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner's badge**: a random attendee from the Eventegration attendee list, with their name, designation, company, country and role. There are no prizes.
 
 | Page | Device | What it does |
 |---|---|---|
@@ -9,17 +9,17 @@ A 3D lucky draw for events. A TV on the wall shows a glass box full of folded ti
 
 ## How it works
 
-- **The database decides everything.** `raffle_draw()` (a Supabase database function) picks the prize, weighted by remaining stock like tickets in a box, and a random attendee from the roles that are switched on. It takes the prize out of stock and saves the draw, all in one locked step. Two taps cannot make two draws, and reloading a page changes nothing.
+- **The database decides everything.** `raffle_draw()` (a Supabase database function) picks a random attendee from the roles that are switched on who has not been drawn before, and saves the draw, in one locked step. Two taps cannot make two draws, and reloading a page changes nothing.
 - **Each attendee can win once.** Anyone drawn before, including winners marked "not here", is never drawn again.
 - **Live link.** The TV hears about a new draw instantly (Supabase Realtime). It also checks every 4 seconds, so a dropped connection never loses a draw. The dot in the TV's bottom-left corner is green when live, amber when polling, and red when offline.
 - **One draw at a time.** The tablet's button stays locked until the TV has finished showing the draw. If the TV is closed or crashed, the tablet says "TV not connected" and refuses to draw. A draw stuck on a crashed TV stops blocking after the reveal time plus 45 seconds.
-- **Redraw.** If the winner isn't there, press **Winner not here? Redraw** on the tablet. The person is marked absent, and a new winner is drawn for the same prize. The stock is unchanged.
+- **Redraw.** If the winner isn't there, press **Winner not here? Redraw** on the tablet. The person is marked absent, and someone else is drawn.
 - **Attendees** come from the Eventegration attendee directory (`GET /app/attendees`) through the `eventegration` Edge Function. That function signs in to Eventegration with a staff attendee's login. The login token stays in the database, never on the tablet.
 
 ## Setup (once)
 
 ### 1. Supabase
-1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it.
+1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql).
 2. In **Authentication → Users → Add user**, create one device account, for example `raffle-device@yourcompany.com`, with a strong password. Tick **Auto confirm**.
 3. In **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
 4. Deploy the Edge Function with **JWT verification off**:
@@ -35,7 +35,7 @@ A 3D lucky draw for events. A TV on the wall shows a glass box full of folded ti
 ### 3. Tablet staff menu (hold the RHIC logo 7 seconds, then the PIN)
 1. **Eventegration** tab: enter the event ID, then **Save & check**. Sign in with the staff attendee's email, then the code or password.
 2. **Roles** tab: **Refresh attendee list**, then switch each role on or off.
-3. **Prizes** tab: **Reset raffle** loads [`prizes.js`](prizes.js) at full stock.
+3. **Winners** tab: the list of winners, **Export CSV**, and **Clear winners** to start over.
 4. **Settings** tab: change the PIN, how long the TV shows each result, and how the winner's name is shown.
 
 ## Run it
@@ -45,8 +45,8 @@ The pages are plain static files, so any static host also works (HTTPS recommend
 
 **Devices:** TV mini PC: `chrome --kiosk --autoplay-policy=no-user-gesture-required http://<host>:8080/`. Tablet: Fully Kiosk Browser (Android) or Guided Access (iPad) on `http://<host>:8080/kiosk`.
 
-## Prizes
-Edit [`prizes.js`](prizes.js), then **Reset raffle** from the tablet's staff menu. Each prize's chance is its remaining quantity divided by all remaining prizes.
+## Event text
+Edit [`event.js`](event.js) for the title on both screens and the line printed at the bottom of the badge.
 
 ## Files
 ```
@@ -54,7 +54,7 @@ index.html, main.js, style.css   TV page (three.js scene)
 kiosk.html, kiosk.js, kiosk.css  tablet
 backend.js                       Supabase connection, device sign-in, live updates (shared)
 config.js                        Supabase URL + publishable key
-prizes.js                        event title + prize list
+event.js                         event title + badge footer
 supabase/migrations/             database tables, security and draw functions
 supabase/functions/eventegration Edge Function: Eventegration sign-in + attendee download
 server.js, start.bat             tiny local web server

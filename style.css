@@ -37,7 +37,9 @@ body.busy #title { opacity: 0; transform: translateY(-20px); }
   -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 24px rgba(242,193,78,.5)); }
 .tier { display: inline-block; margin-top: 6px; padding: 6px 22px; border-radius: 999px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; font-size: clamp(12px, 1.3vw, 17px); background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); }
 .won { font-size: clamp(20px, 2.6vw, 38px); color: #f3eaff; padding: 0 4vw; }
-.won b { color: var(--gold2); }
+.won b { color: var(--gold2); display: block; }
+.won span { display: block; font-size: .7em; opacity: .85; margin-top: .2em; }
+.won span:empty { display: none; }
 #status { position: fixed; left: 50%; bottom: 22vh; transform: translateX(-50%); z-index: 6; padding: 12px 26px; border-radius: 12px; background: rgba(160,30,60,.85); font-weight: 700; transition: opacity .4s; }
 
 /* ---------- corner ---------- */

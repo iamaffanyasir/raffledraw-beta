@@ -4,8 +4,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { EVENT } from './prizes.js';
-import { sb, rpc, signedIn, watch, winnerName, keepAwake } from './backend.js';
+import { EVENT } from './event.js';
+import { sb, rpc, signedIn, watch, winnerName, roleLabel, roleColor, initials, keepAwake } from './backend.js';
 import { Sfx } from './sfx.js';
 import { Confetti } from './confetti.js';
 
@@ -47,7 +47,7 @@ function updateTweens(dt) {
 }
 
 // ------------------------------------------------------------------ display settings (from Supabase)
-// The prize and the winner are picked by the database (rpc raffle_draw, started from the tablet).
+// The winner is picked by the database (rpc raffle_draw, started from the tablet).
 // This page only plays what it is given.
 let settings = { name_style: 'full', show_company: true, reveal_seconds: 8 };
 async function loadSettings() {
@@ -258,72 +258,82 @@ const outerTex = new THREE.CanvasTexture(outerCanvas);
 outerTex.colorSpace = THREE.SRGBColorSpace; outerTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 drawOuter();
 
-const prizeCanvas = document.createElement('canvas'); prizeCanvas.width = 1280; prizeCanvas.height = 880;
-const prizeTex = new THREE.CanvasTexture(prizeCanvas);
-prizeTex.colorSpace = THREE.SRGBColorSpace; prizeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+const badgeCanvas = document.createElement('canvas'); badgeCanvas.width = 1280; badgeCanvas.height = 880;
+const badgeTex = new THREE.CanvasTexture(badgeCanvas);
+badgeTex.colorSpace = THREE.SRGBColorSpace; badgeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
 function fitFont(g, text, family, weight, max, maxWidth) {
   let size = max;
   do { g.font = `${weight} ${size}px ${family}`; size -= 2; } while (g.measureText(text).width > maxWidth && size > 20);
 }
-/** d: a raffle_draws row. */
+/** d: a raffle_draws row. Drawn as the winner's badge, inside the ticket that unfolds. */
 function drawTicket(d) {
   const drawNo = d.draw_no;
-  const prize = { name: d.prize_name, emoji: d.prize_emoji, tier: d.prize_tier, color: d.prize_color };
   const winner = winnerName(d, settings.name_style);
+  const role = roleLabel(d.role);
+  const color = roleColor(d.role);
+  const designation = d.winner_designation || '';
   const company = settings.show_company ? (d.winner_company || '') : '';
-  const g = prizeCanvas.getContext('2d'), w = 1280, h = 880;
+  const country = d.winner_country || '';
+  const g = badgeCanvas.getContext('2d'), w = 1280, h = 880;
+  const spacing = (px) => { if ('letterSpacing' in g) g.letterSpacing = px; };
   g.clearRect(0, 0, w, h);
   ticketPath(g, w, h, 44, 30); g.save(); g.clip();
   const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#fffaf0'); bg.addColorStop(1, '#f3e3c3');
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(120,90,40,${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-  // gold frame
-  g.strokeStyle = '#c8961e'; g.lineWidth = 8; g.strokeRect(62, 40, w - 124, h - 80);
-  g.lineWidth = 2; g.strokeRect(76, 54, w - 152, h - 108);
-  // stub
-  g.setLineDash([14, 12]); g.strokeStyle = 'rgba(160,120,40,0.7)'; g.lineWidth = 4;
-  g.beginPath(); g.moveTo(300, 70); g.lineTo(300, h - 70); g.stroke(); g.setLineDash([]);
-  g.save(); g.translate(190, h / 2); g.rotate(-Math.PI / 2);
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#8a6a2a'; g.font = '700 30px Poppins'; g.fillText('LUCKY DRAW', 0, -40);
-  g.fillStyle = '#3b2300'; g.font = '700 58px Cinzel'; g.fillText(`No. ${String(drawNo).padStart(4, '0')}`, 0, 24);
+
+  // the role band on the left, like the colour strip of a conference badge
+  g.fillStyle = color; g.fillRect(0, 0, 300, h);
+  const shade = g.createLinearGradient(0, 0, 300, 0); shade.addColorStop(0, 'rgba(0,0,0,0.18)'); shade.addColorStop(1, 'rgba(255,255,255,0.08)');
+  g.fillStyle = shade; g.fillRect(0, 0, 300, h);
+  g.save(); g.translate(150, h / 2); g.rotate(-Math.PI / 2);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  spacing('8px'); fitFont(g, role.toUpperCase(), 'Poppins', 700, 64, 700);
+  g.fillText(role.toUpperCase(), 0, -26);
+  spacing('4px'); g.globalAlpha = 0.85; g.font = '700 34px Cinzel';
+  g.fillText(`No. ${String(drawNo).padStart(4, '0')}`, 0, 50);
+  g.globalAlpha = 1; spacing('0px');
   g.restore();
-  // main
-  const cx = 770;
+
+  // gold frame round the badge face
+  g.strokeStyle = '#c8961e'; g.lineWidth = 8; g.strokeRect(330, 40, w - 392, h - 80);
+  g.lineWidth = 2; g.strokeRect(344, 54, w - 420, h - 108);
+
+  const cx = 790, maxW = 780;
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#8a6a2a'; g.font = '700 36px Poppins';
-  if ('letterSpacing' in g) g.letterSpacing = '10px';
-  g.fillText('★  WINNER  ★', cx, 118);
-  // the winner
-  const nameGrad = g.createLinearGradient(0, 160, 0, 250); nameGrad.addColorStop(0, '#6b4300'); nameGrad.addColorStop(1, '#2e1a00');
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  g.fillStyle = nameGrad; fitFont(g, winner, 'Poppins', 700, 86, 840);
-  g.fillText(winner, cx, company ? 200 : 215);
-  if (company) { g.fillStyle = '#7a6a55'; fitFont(g, company, 'Poppins', 400, 36, 820); g.fillText(company, cx, 268); }
-  // divider
+  g.fillStyle = '#8a6a2a'; g.font = '700 34px Poppins'; spacing('10px');
+  g.fillText('★  LUCKY WINNER  ★', cx, 112);
+  spacing('0px');
+
+  // initials in a ring of the role colour (no photo: the directory's photos cannot be drawn into WebGL)
+  const ay = 252, ar = 92;
+  g.fillStyle = color; g.beginPath(); g.arc(cx, ay, ar + 10, 0, Math.PI * 2); g.fill();
+  const face = g.createLinearGradient(0, ay - ar, 0, ay + ar); face.addColorStop(0, '#fffdf6'); face.addColorStop(1, '#efe0bf');
+  g.fillStyle = face; g.beginPath(); g.arc(cx, ay, ar, 0, Math.PI * 2); g.fill();
+  g.fillStyle = color; g.font = '700 84px Poppins'; g.fillText(initials(d.winner_name), cx, ay + 4);
+
+  // name, then designation / company / country under it
+  const nameGrad = g.createLinearGradient(0, 380, 0, 470); nameGrad.addColorStop(0, '#6b4300'); nameGrad.addColorStop(1, '#2e1a00');
+  g.fillStyle = nameGrad; fitFont(g, winner, 'Poppins', 700, 92, maxW);
+  g.fillText(winner, cx, 428);
+  let y = 512;
+  if (designation) { g.fillStyle = '#5a4a35'; fitFont(g, designation, 'Poppins', 400, 40, maxW); g.fillText(designation, cx, y); y += 58; }
+  if (company) { g.fillStyle = '#3b2a12'; fitFont(g, company, 'Poppins', 700, 42, maxW); g.fillText(company, cx, y); y += 58; }
+  if (country) { g.fillStyle = '#7a6a55'; spacing('4px'); fitFont(g, country.toUpperCase(), 'Poppins', 400, 30, maxW); g.fillText(country.toUpperCase(), cx, y); spacing('0px'); }
+
+  // footer
   g.strokeStyle = 'rgba(160,120,40,0.55)'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(cx - 300, 318); g.lineTo(cx + 300, 318); g.stroke();
-  // the prize
-  if ('letterSpacing' in g) g.letterSpacing = '6px';
-  g.font = '700 28px Poppins';
-  const tier = (prize.tier || 'Prize').toUpperCase(); const tw = g.measureText(tier).width + 64;
-  g.fillStyle = prize.color; g.beginPath(); g.roundRect(cx - tw / 2, 350, tw, 52, 26); g.fill();
-  g.fillStyle = '#fff'; g.fillText(tier, cx, 377);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  g.font = '130px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-  g.fillText(prize.emoji, cx, 515);
-  const prizeGrad = g.createLinearGradient(0, 600, 0, 700); prizeGrad.addColorStop(0, '#6b4300'); prizeGrad.addColorStop(1, '#2e1a00');
-  g.fillStyle = prizeGrad; fitFont(g, prize.name.toUpperCase(), 'Cinzel', 700, 88, 820);
-  g.fillText(prize.name.toUpperCase(), cx, 655);
-  g.fillStyle = '#7a6a55'; fitFont(g, EVENT.collectNote, 'Poppins', 400, 28, 820);
-  g.fillText(EVENT.collectNote, cx, 765);
+  g.beginPath(); g.moveTo(cx - 300, 720); g.lineTo(cx + 300, 720); g.stroke();
+  g.fillStyle = '#8a6a2a'; fitFont(g, EVENT.collectNote, 'Poppins', 400, 30, maxW);
+  g.fillText(EVENT.collectNote, cx, 772);
+
   // fold crease
   const cr = g.createLinearGradient(0, h / 2 - 14, 0, h / 2 + 14);
-  cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(90,60,20,0.18)'); cr.addColorStop(1, 'rgba(0,0,0,0)');
+  cr.addColorStop(0, 'rgba(0,0,0,0)'); cr.addColorStop(0.5, 'rgba(90,60,20,0.14)'); cr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = cr; g.fillRect(0, h / 2 - 14, w, 28);
   g.restore();
-  prizeTex.needsUpdate = true;
+  badgeTex.needsUpdate = true;
 }
 
 // ------------------------------------------------------------------ hero ticket (the one that is drawn)
@@ -339,7 +349,7 @@ const frontUV = (x, y) => [x / TW + 0.5, 0.5 + 0.5 * (y / TL)];
 const bottomBackUV = (x, y) => [0.5 - x / TW, 0.5 + 0.5 * (y / TL)];
 const topBackUV = (x, y) => [x / TW + 0.5, 0.5 - 0.5 * (y / TL)];
 
-const innerMat = new THREE.MeshStandardMaterial({ map: prizeTex, roughness: 0.8, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: prizeTex, emissiveIntensity: 0 });
+const innerMat = new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.8, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: badgeTex, emissiveIntensity: 0 });
 const outerMat = new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5 });
 const hero = new THREE.Group();
 const pivot = new THREE.Group();
@@ -520,9 +530,9 @@ async function startDraw(d) {
   phase = 'drawing';
   await loadSettings().catch(() => {});
   drawTicket(d);
-  $('resTier').textContent = d.prize_tier || 'Prize'; $('resTier').style.background = d.prize_color;
+  $('resTier').textContent = roleLabel(d.role); $('resTier').style.background = roleColor(d.role);
   $('resWinner').textContent = winnerName(d, settings.name_style);
-  $('resName').textContent = d.prize_name;
+  $('resCompany').textContent = [d.winner_designation, settings.show_company ? d.winner_company : ''].filter(Boolean).join(' · ');
   setUI('busy');
 
   // 1. zoom into the box
@@ -683,7 +693,7 @@ function frame() {
 }
 
 // ------------------------------------------------------------------ boot
-const sample = { draw_no: 0, prize_name: 'Prize', prize_emoji: '🎁', prize_tier: 'Prize', prize_color: '#c8961e', role: 'visitor', attendee_id: '0', winner_name: 'Winner', winner_company: '' };
+const sample = { draw_no: 0, role: 'visitor', attendee_id: '0', winner_name: 'Lucky Winner', winner_company: 'Company', winner_designation: 'Designation', winner_country: 'Oman' };
 Promise.all([assetsReady, fontsReady, signedIn('screen')]).then(async () => {
   drawOuter(); outerTex.needsUpdate = true;
   drawPlate(plateTex.image.getContext('2d'), 1024, 128); plateTex.needsUpdate = true;
