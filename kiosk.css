@@ -195,3 +195,22 @@ table.winners td:last-child { text-align: right; white-space: nowrap; }
   .stats { grid-area: stats; width: 100%; }
   #drawBtn { width: min(60dvh, 40vw); font-size: clamp(28px, 8dvh, 52px); }
 }
+
+/* ---------- confirm and PIN dialogs sit above the staff menu ---------- */
+#askBox, #pinBox { z-index: 40; }
+
+/* ---------- loaders ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { display: inline-block; width: 1em; height: 1em; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin .7s linear infinite; vertical-align: -0.15em; flex: none; }
+.sheet button.loading { position: relative; color: transparent !important; transition: none; pointer-events: none; opacity: 1 !important; }
+.sheet button.loading::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  border-radius: 50%; border: 2.5px solid var(--navy-900); border-right-color: transparent; animation: spin .7s linear infinite; }
+.sheet button.ghost.loading::after { border-color: var(--navy-700); border-right-color: transparent; }
+.sheet button.danger.loading::after { border-color: #fff; border-right-color: transparent; }
+.loading-line { display: flex; align-items: center; gap: 10px; color: var(--ink-400); font-size: 14px; padding: 14px 4px; }
+.loading-line .spinner { color: var(--teal-500); }
+.note .spinner, .message .spinner { margin-right: 8px; color: var(--teal-500); }
+#drawBtn.busy .spin { display: block; }
+#drawBtn .spin { display: none; width: 22%; aspect-ratio: 1; margin: 0 auto 6%; border-radius: 50%; border: 4px solid currentColor; border-right-color: transparent;
+  animation: spin .9s linear infinite; }

@@ -4,6 +4,17 @@ import { EVENT } from './event.js';
 import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
 
 const $ = (id) => document.getElementById(id);
+const SPIN = '<span class="spinner"></span>';
+// Shows a spinner on the button (or a form's submit button) while fn runs, and blocks double taps.
+async function busy(el, fn) {
+  const btn = el?.tagName === 'FORM' ? el.querySelector('button:not([type=button])') : el;
+  if (btn?.classList.contains('loading')) return;
+  btn?.classList.add('loading'); if (btn) btn.disabled = true;
+  try { return await fn(); }
+  finally { btn?.classList.remove('loading'); if (btn) btn.disabled = false; }
+}
+// Puts a spinner and text in a note line.
+const working = (id, text) => { $(id).innerHTML = `${SPIN}${esc(text)}`; };
 $('eventSub').textContent = EVENT.eyebrow;
 $('eventTitle').textContent = EVENT.title + ' ';
 $('eventTitle').append(Object.assign(document.createElement('em'), { textContent: EVENT.titleAccent }));
@@ -33,6 +44,7 @@ function render() {
 
   const m = $('message');
   if (block === 'busy') { m.textContent = 'Look at the screen!'; m.className = 'message'; }
+  else if (!stats && !message.err) { m.innerHTML = `${SPIN}Connecting…`; m.className = 'message'; }
   else if (message.text) { m.textContent = message.text; m.className = `message${message.err ? ' err' : ''}`; }
   else { m.textContent = block || 'Ready. Press DRAW.'; m.className = `message${block ? ' err' : ''}`; }
 
@@ -110,9 +122,13 @@ $('pinCancel').addEventListener('click', () => $('pinBox').classList.add('hidden
 $('pinForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const p = $('pinInput').value.trim();
-  try {
-    if (!(await rpc('raffle_check_pin', { p_pin: p }))) { $('pinErr').textContent = 'Wrong PIN.'; return; }
-  } catch (e) { $('pinErr').textContent = e.message; return; }
+  $('pinErr').textContent = '';
+  const ok = await busy(ev.currentTarget, async () => {
+    try { return await rpc('raffle_check_pin', { p_pin: p }); }
+    catch (e) { $('pinErr').textContent = e.message; return null; }
+  });
+  if (ok === false) $('pinErr').textContent = 'Wrong PIN.';
+  if (!ok) return;
   pin = p;
   $('pinBox').classList.add('hidden');
   openStaff();
@@ -155,6 +171,7 @@ const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', t
 
 // ---------- roles
 async function loadRoles() {
+  if (!$('roleList').children.length) $('roleList').innerHTML = `<div class="loading-line">${SPIN}Loading roles…</div>`;
   try {
     const [{ data: roles, error }, s] = await Promise.all([sb.from('raffle_roles').select('*').order('sort'), readSettings()]);
     if (error) throw error;
@@ -170,24 +187,27 @@ async function loadRoles() {
 $('roleList').addEventListener('change', async (ev) => {
   const box = ev.target.closest('input[data-role]');
   if (!box) return;
-  box.disabled = true;
-  try { await rpc('raffle_set_role', { p_pin: pin, p_role: box.dataset.role, p_enabled: box.checked }); }
+  box.disabled = true; working('syncMsg', 'Saving…');
+  try { await rpc('raffle_set_role', { p_pin: pin, p_role: box.dataset.role, p_enabled: box.checked }); $('syncMsg').textContent = ''; }
   catch (e) { box.checked = !box.checked; $('syncMsg').textContent = e.message; }
   finally { box.disabled = false; refresh(); }
 });
 $('syncBtn').addEventListener('click', async () => {
-  const btn = $('syncBtn'); btn.disabled = true; $('syncMsg').textContent = 'Downloading the attendee directory…';
+  const btn = $('syncBtn');
+  if (btn.classList.contains('loading')) return;
+  btn.classList.add('loading'); btn.disabled = true; working('syncMsg', 'Downloading the attendee directory…');
   try {
     const r = await bridge('sync', pin);
     $('syncMsg').textContent = `Done: ${r.count.toLocaleString()} people in ${r.roles.length} role${r.roles.length === 1 ? '' : 's'}.` +
       (r.missingNames ? ` ${r.missingNames} have no published name and will show as role + number.` : '');
   } catch (e) { $('syncMsg').textContent = e.message; }
-  finally { btn.disabled = false; loadRoles(); refresh(); }
+  finally { btn.classList.remove('loading'); btn.disabled = false; loadRoles(); refresh(); }
 });
 
 // ---------- winners
 let winners = [];
 async function loadWinners() {
+  if (!$('winnerBody').children.length) $('winnerBody').innerHTML = `<tr><td colspan="5"><div class="loading-line">${SPIN}Loading winners…</div></td></tr>`;
   const { data, error } = await sb.from('raffle_draws').select('*').order('id', { ascending: false }).limit(1000);
   if (error) { $('winnerBody').innerHTML = `<tr><td colspan="5" class="err">${esc(errMsg(error))}</td></tr>`; return; }
   winners = data;
@@ -207,12 +227,14 @@ $('winnerBody').addEventListener('click', async (ev) => {
   if (!b) return;
   const d = winners.find((w) => String(w.id) === b.dataset.redraw);
   if (!d || !(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else on the TV?`))) return;
-  b.disabled = true; $('winnersMsg').textContent = 'Drawing again…';
-  try { await rpc('raffle_redraw', { p_draw_id: d.id }); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
-  catch (e) { $('winnersMsg').textContent = e.message; }
-  loadWinners(); refresh();
+  working('winnersMsg', 'Drawing again…');
+  await busy(b, async () => {
+    try { await rpc('raffle_redraw', { p_draw_id: d.id }); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
+    catch (e) { $('winnersMsg').textContent = e.message; }
+    await loadWinners(); refresh();
+  });
 });
-$('csvBtn').addEventListener('click', async () => {
+$('csvBtn').addEventListener('click', () => busy($('csvBtn'), async () => {
   await loadWinners();
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Draw no', 'Time', 'Name', 'Designation', 'Company', 'Country', 'Role', 'Attendee id', 'Status'],
@@ -220,13 +242,20 @@ $('csvBtn').addEventListener('click', async () => {
   const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `raffle-winners-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.appendChild(a); a.click(); a.remove();
-});
+}));
 
 $('resetBtn').addEventListener('click', async () => {
   if (!(await ask('Clear the winners list? Everyone can then be drawn again. Export the CSV first if you need it. This cannot be undone.'))) return;
-  try { await rpc('raffle_reset', { p_pin: pin }); say('Winners cleared.', false, 4000); }
-  catch (e) { say(e.message, true, 6000); }
-  loadWinners(); refresh();
+  working('winnersMsg', 'Clearing winners…');
+  await busy($('resetBtn'), async () => {
+    try { await rpc('raffle_reset', { p_pin: pin }); $('winnersMsg').textContent = 'Winners cleared. Everyone can be drawn again.'; }
+    catch (e) {
+      $('winnersMsg').textContent = /where clause/i.test(e.message)
+        ? 'The database needs an update: run supabase/migrations/0003_reset_fix.sql in the Supabase SQL editor, then try again.'
+        : e.message;
+    }
+    await loadWinners(); refresh();
+  });
 });
 
 // ---------- Eventegration
@@ -235,6 +264,7 @@ async function loadEvent() {
   try {
     const s = await readSettings();
     $('eventId').value = s.event_id ?? '';
+    working('accountMsg', 'Checking the Eventegration sign-in…');
     const st = await bridge('status', pin);
     showAccount(st);
   } catch (e) { $('accountMsg').textContent = e.message; }
@@ -254,19 +284,19 @@ function resetFlow() {
 }
 $('eventForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  $('eventMsg').textContent = 'Checking…';
-  try {
+  working('eventMsg', 'Checking…');
+  await busy(ev.currentTarget, async () => { try {
     await rpc('raffle_set_settings', { p_pin: pin, p: { event_id: $('eventId').value.trim() } });
     const e = await bridge('event', pin);
     $('eventMsg').textContent = `${e.title ?? 'Event found'}${e.startDate ? ` · ${e.startDate} to ${e.endDate}` : ''}. ` +
       (e.attendeeDirectory ? 'Attendee directory: published.' : 'Attendee directory: NOT published yet. Ask the organiser to publish the roles you need.');
-  } catch (e) { $('eventMsg').textContent = e.message; }
+  } catch (e) { $('eventMsg').textContent = e.message; } });
 });
 $('emailForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   resetFlow();
   ee = { email: $('eeEmail').value.trim(), roles: [], role: null };
-  try {
+  await busy(ev.currentTarget, async () => { try {
     const r = await bridge('identify', pin, { email: ee.email });
     if (!r.found) {
       $('eeErr').textContent = r.contactOrganiser ? 'This registration cannot sign in. Contact the organiser.' : 'This email is not registered at this event (staff and crew roles cannot sign in).';
@@ -278,7 +308,7 @@ $('emailForm').addEventListener('submit', async (ev) => {
       $('roleChoice').innerHTML = '<span class="note">Sign in as:</span>' + ee.roles.map((x) => `<button type="button" class="ghost" data-role="${esc(x.role)}">${esc(x.label || roleLabel(x.role))}</button>`).join('');
       $('roleChoice').hidden = false;
     }
-  } catch (e) { $('eeErr').textContent = e.message; }
+  } catch (e) { $('eeErr').textContent = e.message; } });
 });
 $('roleChoice').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-role]'); if (b) chooseRole(b.dataset.role, false); });
 function chooseRole(role, codeSent) {
@@ -287,19 +317,19 @@ function chooseRole(role, codeSent) {
   $('codeForm').hidden = false; $('pwForm').hidden = false;
   $('eeErr').textContent = codeSent ? `A code was emailed to ${ee.email}.` : 'Sign in with a password, or press "Email me a code".';
 }
-$('sendCode').addEventListener('click', async () => {
+$('sendCode').addEventListener('click', () => busy($('sendCode'), async () => {
   try { await bridge('request', pin, { email: ee.email, role: ee.role }); $('eeErr').textContent = `A code was emailed to ${ee.email}.`; }
   catch (e) { $('eeErr').textContent = e.message; }
-});
-async function finishSignIn(action, extra) {
-  try { showAccount(await bridge(action, pin, { email: ee.email, role: ee.role, ...extra })); $('accountMsg').textContent += ' Now refresh the attendee list under Roles.'; }
-  catch (e) { $('eeErr').textContent = e.message; }
+}));
+async function finishSignIn(form, action, extra) {
+  return busy(form, async () => { try { showAccount(await bridge(action, pin, { email: ee.email, role: ee.role, ...extra })); $('accountMsg').textContent += ' Now refresh the attendee list under Roles.'; }
+  catch (e) { $('eeErr').textContent = e.message; } });
 }
-$('codeForm').addEventListener('submit', (ev) => { ev.preventDefault(); finishSignIn('verify', { code: $('eeCode').value }); });
-$('pwForm').addEventListener('submit', (ev) => { ev.preventDefault(); finishSignIn('password', { password: $('eePassword').value }); $('eePassword').value = ''; });
+$('codeForm').addEventListener('submit', (ev) => { ev.preventDefault(); finishSignIn(ev.currentTarget, 'verify', { code: $('eeCode').value }); });
+$('pwForm').addEventListener('submit', (ev) => { ev.preventDefault(); const pw = $('eePassword').value; $('eePassword').value = ''; finishSignIn(ev.currentTarget, 'password', { password: pw }); });
 $('disconnectBtn').addEventListener('click', async () => {
   if (!(await ask('Sign out of Eventegration? The attendee list already downloaded is kept.'))) return;
-  try { showAccount(await bridge('disconnect', pin)); } catch (e) { $('accountMsg').textContent = e.message; }
+  await busy($('disconnectBtn'), async () => { try { showAccount(await bridge('disconnect', pin)); } catch (e) { $('accountMsg').textContent = e.message; } });
 });
 
 // ---------- settings
@@ -312,15 +342,15 @@ async function loadSettingsTab() {
 $('settingsForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const newPin = $('newPin').value.trim();
-  try {
+  await busy(ev.currentTarget, async () => { try {
     await rpc('raffle_set_settings', { p_pin: pin, p: { reveal_seconds: Number($('revealSec').value), name_style: $('nameStyle').value, show_company: $('showCompany').checked, ...(newPin ? { new_pin: newPin } : {}) } });
     if (newPin) pin = newPin;
     $('settingsMsg').textContent = 'Saved.'; $('newPin').value = '';
-  } catch (e) { $('settingsMsg').textContent = e.message; }
+  } catch (e) { $('settingsMsg').textContent = e.message; } });
 });
 $('signOutDevice').addEventListener('click', async () => {
   if (!(await ask('Sign this tablet out? You will need the raffle device account to sign in again.'))) return;
-  await sb.auth.signOut(); location.reload();
+  await busy($('signOutDevice'), async () => { await sb.auth.signOut(); location.reload(); });
 });
 
 // ------------------------------------------------------------------ boot
