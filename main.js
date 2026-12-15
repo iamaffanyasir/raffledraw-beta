@@ -223,9 +223,9 @@ const drawPlate = (g, w, h) => {
   g.fillStyle = '#23ad9e'; g.fillRect(0, h - 8, w, 8);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   setFont(g, 800, 62, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '12px';
-  g.fillStyle = '#ffffff'; g.fillText('LUCKY DRAW', w / 2, h / 2);
+  g.fillStyle = '#ffffff'; g.fillText('RAFFLE DRAW', w / 2, h / 2);
   if ('letterSpacing' in g) g.letterSpacing = '0px';
-  const tw = g.measureText('LUCKY DRAW').width;
+  const tw = g.measureText('RAFFLE DRAW').width;
   g.fillStyle = '#23ad9e'; g.fillRect(w / 2 - tw / 2 - 70, h / 2 - 2, 44, 3); g.fillRect(w / 2 + tw / 2 + 26, h / 2 - 2, 44, 3);
 };
 const plateTex = canvasTex(1024, 128, drawPlate);
@@ -283,7 +283,7 @@ function setFont(g, weight, size, family, stretch = 'normal') {
 
 const outerCanvas = document.createElement('canvas'); outerCanvas.width = 512; outerCanvas.height = 512;
 /** The outside of a folded coupon: white card with the cut corner (tinted per coupon), the RHIC
- *  mark in outline with its thread and dot, and LUCKY DRAW · RHIC 2026. */
+ *  mark in outline with its thread and dot, and RAFFLE DRAW · RHIC 2026. */
 function drawOuter() {
   const g = outerCanvas.getContext('2d'), w = 512, h = 512;
   g.clearRect(0, 0, w, h);
@@ -300,8 +300,8 @@ function drawOuter() {
   g.fillStyle = 'rgba(8,26,43,0.85)'; g.beginPath(); g.arc(mx + mw * 0.62, my + mh * 0.5, 17, 0, 7); g.fill();
   // words
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  setFont(g, 800, 54, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '4px';
-  g.fillStyle = 'rgba(8,26,43,0.85)'; g.fillText('LUCKY DRAW', w / 2, 368);
+  setFont(g, 800, 48, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '3px';
+  g.fillStyle = 'rgba(8,26,43,0.85)'; g.fillText('RAFFLE DRAW', w / 2, 368);
   setFont(g, 600, 24, 'Archivo', 'semi-expanded'); if ('letterSpacing' in g) g.letterSpacing = '8px';
   g.fillStyle = 'rgba(21,112,106,0.95)'; g.fillText('RHIC 2026', w / 2, 422);
   if ('letterSpacing' in g) g.letterSpacing = '0px';

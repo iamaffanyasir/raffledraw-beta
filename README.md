@@ -1,6 +1,6 @@
-# Lucky Raffle Draw (three.js + Supabase)
+# Raffle Draw (three.js + Supabase)
 
-A 3D lucky draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner's badge**: a random attendee from the Eventegration attendee list, with their name, designation, company, country and role. There are no prizes.
+A 3D raffle draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner's badge**: a random attendee from the Eventegration attendee list, with their name, designation, company, country and role. There are no prizes.
 
 | Page | Device | What it does |
 |---|---|---|
