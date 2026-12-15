@@ -30,8 +30,8 @@ body.revealed #vignette { background: radial-gradient(ellipse at center, rgba(8,
 #thread path { fill: none; stroke: var(--teal-500); stroke-width: 2; opacity: .8; }
 .car { position: fixed; bottom: 5vh; width: 25vw; height: auto; z-index: 2; pointer-events: none;
   filter: drop-shadow(0 2vh 3vh rgba(4,13,22,.55)); transition: opacity .7s, transform .7s; }
-.car.right { right: 1.5vw; }   /* spark-euv-mirror.webp: mirrored so the two cars face outward, lettering kept readable */
-.car.left { left: 1.5vw; }
+.car.right { right: 1.5vw; }
+.car.left { left: 1.5vw; }    /* spark-euv-mirror.webp: mirrored so both cars face the box, lettering kept readable */
 body.busy .car { opacity: 0; }
 body.busy .car.right { transform: translateX(4vw); }
 body.busy .car.left { transform: translateX(-4vw); }
