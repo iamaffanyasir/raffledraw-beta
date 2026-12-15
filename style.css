@@ -28,9 +28,13 @@ body.revealed #vignette { background: radial-gradient(ellipse at center, rgba(8,
 /* ---------- thread ---------- */
 #thread { position: fixed; left: 2.4vw; top: 0; width: 12vw; height: 100vh; z-index: 2; pointer-events: none; overflow: visible; }
 #thread path { fill: none; stroke: var(--teal-500); stroke-width: 2; opacity: .8; }
-#car { position: fixed; right: 1.5vw; bottom: 5vh; width: 26vw; height: auto; z-index: 2; pointer-events: none;
+.car { position: fixed; bottom: 5vh; width: 25vw; height: auto; z-index: 2; pointer-events: none;
   filter: drop-shadow(0 2vh 3vh rgba(4,13,22,.55)); transition: opacity .7s, transform .7s; }
-body.busy #car { opacity: 0; transform: translateX(4vw); }
+.car.right { right: 1.5vw; }   /* spark-euv-mirror.webp: mirrored so the two cars face outward, lettering kept readable */
+.car.left { left: 1.5vw; }
+body.busy .car { opacity: 0; }
+body.busy .car.right { transform: translateX(4vw); }
+body.busy .car.left { transform: translateX(-4vw); }
 #threadDot { position: fixed; z-index: 2; left: calc(2.4vw + 12vw * 290 / 300 - 4.5px); top: calc(93vh - 4.5px); width: 9px; height: 9px; border-radius: 50%; background: var(--teal-300); box-shadow: 0 0 12px var(--teal-500); }
 
 /* ---------- title ---------- */
