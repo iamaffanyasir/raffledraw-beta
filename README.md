@@ -1,4 +1,4 @@
-﻿# Lucky Raffle Draw (three.js + Supabase)
+# Lucky Raffle Draw (three.js + Supabase)
 
 A 3D lucky draw for events. A TV on the wall shows a glass box full of folded tickets. A staff member presses **DRAW** on a tablet. The TV zooms in, shuffles the tickets, lifts one out, unfolds it, and shows the **winner's badge**: a random attendee from the Eventegration attendee list, with their name, designation, company, country and role. There are no prizes.
 
@@ -20,11 +20,11 @@ A 3D lucky draw for events. A TV on the wall shows a glass box full of folded ti
 
 ### 1. Supabase
 1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql) and [`supabase/migrations/0003_reset_fix.sql`](supabase/migrations/0003_reset_fix.sql), in that order.
-2. In **Authentication â†’ Users â†’ Add user**, create one device account, for example `raffle-device@yourcompany.com`, with a strong password. Tick **Auto confirm**.
-3. In **Authentication â†’ Sign In / Providers**, turn **off** "Allow new users to sign up".
+2. In **Authentication → Users → Add user**, create one device account with the email `<username>@raffle.local`, for example `rhic@raffle.local`, and a strong password. Tick **Auto confirm**. The TV and tablet then sign in with just the username (`rhic`) and the password. The domain is `loginDomain` in `config.js`; typing a full email also works.
+3. In **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
 4. Deploy the Edge Function with **JWT verification off**:
    - CLI: `supabase functions deploy eventegration --no-verify-jwt --project-ref nzzsztakkwmolehwtaom`
-   - or in the dashboard, **Edge Functions â†’ Deploy a new function â†’ Via Editor**: name it `eventegration`, paste [`supabase/functions/eventegration/index.ts`](supabase/functions/eventegration/index.ts), deploy, then in its **Details** turn off "Verify JWT".
+   - or in the dashboard, **Edge Functions → Deploy a new function → Via Editor**: name it `eventegration`, paste [`supabase/functions/eventegration/index.ts`](supabase/functions/eventegration/index.ts), deploy, then in its **Details** turn off "Verify JWT".
 
 `config.js` holds the project URL and the **publishable** key. Never put the secret (service-role) key in this project.
 

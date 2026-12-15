@@ -46,6 +46,12 @@ export function watch(tables, onChange, onStatus) {
   return ch;
 }
 
+/** A username becomes username@loginDomain (config.js); a full email is used as typed. */
+function loginEmail(user) {
+  const u = user.trim().toLowerCase();
+  return u.includes('@') ? u : `${u}@${window.RAFFLE_CONFIG.loginDomain || 'raffle.local'}`;
+}
+
 /** Resolves once this device has a Supabase session, showing a sign-in form if needed. */
 export async function signedIn(deviceName) {
   const { data } = await sb.auth.getSession();
@@ -67,9 +73,9 @@ export async function signedIn(deviceName) {
       </style>
       <form>
         <h2>Sign in this ${deviceName}</h2>
-        <p>Use the raffle device account. You only need to do this once on each device.</p>
-        <input name="email" type="email" placeholder="Email" autocomplete="username" required>
-        <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <p>Use the raffle username and password. You only need to do this once on each device.</p>
+        <input name="user" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
+        <input name="password" type="password" placeholder="Password" autocomplete="current-password" enterkeyhint="go" required>
         <button>Sign in</button>
         <p class="err"></p>
       </form>`;
@@ -77,10 +83,10 @@ export async function signedIn(deviceName) {
     const form = box.querySelector('form'), err = box.querySelector('.err'), btn = box.querySelector('button');
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      btn.disabled = true; err.textContent = '';
-      const { data: d, error } = await sb.auth.signInWithPassword({ email: form.email.value.trim(), password: form.password.value });
-      btn.disabled = false;
-      if (error) { err.textContent = errMsg(error); return; }
+      btn.disabled = true; btn.textContent = 'Signing in…'; err.textContent = '';
+      const { data: d, error } = await sb.auth.signInWithPassword({ email: loginEmail(form.user.value), password: form.password.value });
+      btn.disabled = false; btn.textContent = 'Sign in';
+      if (error) { err.textContent = /invalid login/i.test(error.message) ? 'Wrong username or password.' : errMsg(error); return; }
       box.remove(); resolve(d.session);
     });
   });
