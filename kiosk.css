@@ -77,6 +77,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 .message { margin: 0; max-width: 34em; font-family: var(--display); font-weight: 700; font-stretch: 105%; font-size: clamp(17px, 2.6vh, 26px); color: #fff; min-height: 1.4em; }
 .message.err { color: #f3b9ab; }
 .message.done { color: var(--teal-300); }
+.fair-line { margin: 6px 0 0; font-size: 12px; letter-spacing: .04em; color: rgba(126,217,205,.8); font-variant-numeric: tabular-nums; min-height: 1.3em; }
+.fair-box { margin: 16px 0; padding: 4px 16px 10px; border: 1px solid var(--border); border-left: 4px solid var(--teal-500); background: var(--surface-1); }
+.fair-box h3 { margin-top: 12px; }
+.fair-box .print { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; color: var(--teal-700); }
+.ghost-link { align-self: center; color: var(--teal-700); font-weight: 600; font-size: 14px; text-decoration: none; }
 
 /* stat tiles, after the website's numbers row: big figure, small label, cut corner */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(720px, 100%); }

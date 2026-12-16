@@ -20,18 +20,26 @@ export async function rpc(name, args) {
   return data;
 }
 
-/** Call the Eventegration Edge Function. */
-export async function bridge(action, pin, extra = {}) {
+async function callFunction(name, body) {
   const { data } = await sb.auth.getSession();
-  const res = await fetch(`${cfg.supabaseUrl}/functions/v1/eventegration`, {
+  const res = await fetch(`${cfg.supabaseUrl}/functions/v1/${name}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseKey, Authorization: `Bearer ${data.session?.access_token ?? ''}` },
-    body: JSON.stringify({ action, pin, ...extra }),
-  }).catch(() => { throw new Error(navigator.onLine ? 'Could not reach the server. Is the Edge Function deployed?' : 'No internet connection.'); });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(body.error || `Server answered ${res.status}.`), { reason: body.reason, status: res.status });
-  return body;
+    body: JSON.stringify(body),
+  }).catch(() => { throw new Error(navigator.onLine ? `Could not reach the server. Is the Edge Function "${name}" deployed?` : 'No internet connection.'); });
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 404 && !out.error) throw Object.assign(new Error(name === 'fairdraw'
+    ? 'The fairdraw Edge Function is not deployed yet. Deploy it, or switch Provably fair draw off in Settings.'
+    : `The Edge Function "${name}" is not deployed yet.`), { status: 404 });
+  if (!res.ok) throw Object.assign(new Error(out.error || `Server answered ${res.status}.`), { reason: out.reason, status: res.status });
+  return out;
 }
+
+/** Call the Eventegration Edge Function. */
+export const bridge = (action, pin, extra = {}) => callFunction('eventegration', { action, pin, ...extra });
+
+/** Provably fair draw, through the fairdraw Edge Function: action 'draw', or 'redraw' with draw_id. */
+export const fairDraw = (action, extra = {}) => callFunction('fairdraw', { action, ...extra });
 
 /** Live updates for some tables. onStatus gets 'live' | 'polling' | 'offline'. */
 export function watch(tables, onChange, onStatus) {

@@ -1,8 +1,9 @@
 // Staff tablet: starts draws on the TV, redraws absent winners, and (behind the PIN)
 // manages roles, winners, the Eventegration sign-in and display settings.
 import { EVENT } from './event.js';
-import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
+import { sb, rpc, bridge, fairDraw, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
 import { drawBadge } from './badge.js';
+import { DRAND, shortPrint } from './fair.js';
 
 const $ = (id) => document.getElementById(id);
 const SPIN = '<span class="spinner"></span>';
@@ -21,7 +22,7 @@ $('eventTitle').textContent = EVENT.title + ' ';
 $('eventTitle').append(Object.assign(document.createElement('em'), { textContent: EVENT.titleAccent }));
 document.title = `${EVENT.title} ${EVENT.titleAccent} · Control`;
 
-let stats = null, settings = null, drawing = false, message = { text: 'Connecting…', err: false }, msgTimer;
+let stats = null, settings = null, drawing = false, fetching = false, message = { text: 'Connecting…', err: false }, msgTimer;
 
 // ------------------------------------------------------------------ main screen
 function say(text, err = false, ms = 0) {
@@ -47,13 +48,16 @@ function render() {
   label.textContent = block === 'busy' ? 'DRAWING…' : 'DRAW';
 
   const m = $('message');
-  if (block === 'busy') { m.textContent = 'Look at the screen!'; m.className = 'message'; }
+  if (block === 'busy') { m.innerHTML = fetching ? `${SPIN}Waiting for the public random number…` : 'Look at the screen!'; m.className = 'message'; }
   else if (!stats && !message.err) { m.innerHTML = `${SPIN}Connecting…`; m.className = 'message'; }
   else if (message.text) { m.textContent = message.text; m.className = `message${message.err ? ' err' : ''}`; }
   else { m.textContent = block || 'Ready. Press DRAW.'; m.className = `message${block === allDone ? ' done' : block ? ' err' : ''}`; }
 
   $('screenText').textContent = !stats ? 'Connecting…' : stats.screen_online ? 'TV connected' : 'TV not connected';
   $('screenPill').className = `pill ${!stats ? '' : stats.screen_online ? 'ok' : 'bad'}`;
+  $('fairLine').textContent = !stats?.fair_mode ? '' : stats.seal
+    ? `Provably fair · list locked: ${stats.seal.pool_size.toLocaleString()} people · fingerprint ${shortPrint(stats.seal.pool_hash)}`
+    : 'Provably fair · the list of people locks at the first DRAW';
 
 }
 
@@ -111,15 +115,24 @@ async function showBadge(d) {
 $('badgeClose').addEventListener('click', () => $('badgeBox').classList.add('hidden'));
 $('badgeBox').addEventListener('click', (ev) => { if (ev.target === $('badgeBox')) $('badgeBox').classList.add('hidden'); });
 
+// In provably fair mode the fairdraw Edge Function draws: it waits about 3 seconds for the next public
+// random number (drand) before the TV starts. Otherwise the database draws at once.
+async function newDraw(redrawOf) {
+  if (!stats?.fair_mode) return redrawOf ? rpc('raffle_redraw', { p_draw_id: redrawOf }) : rpc('raffle_draw');
+  fetching = true; render();
+  try { return await fairDraw(redrawOf ? 'redraw' : 'draw', redrawOf ? { draw_id: redrawOf } : {}); }
+  finally { fetching = false; render(); }
+}
+
 $('drawBtn').addEventListener('click', async () => {
   if (drawing) return;
   drawing = true; say('');
   try {
-    waitBadge(await rpc('raffle_draw'));
+    waitBadge(await newDraw());
   } catch (e) {
     say(e.message, true, 6000);
   } finally {
-    drawing = false;
+    drawing = false; fetching = false;
     await refresh();
   }
 });
@@ -255,6 +268,7 @@ async function loadWinners() {
   const { data, error } = await sb.from('raffle_draws').select('*').order('id', { ascending: false }).limit(1000);
   if (error) { $('winnerBody').innerHTML = `<tr><td colspan="5" class="err">${esc(errMsg(error))}</td></tr>`; return; }
   winners = data;
+  showSeal();
   const latest = data.find((d) => d.status !== 'absent');
   $('winnerBody').innerHTML = data.map((d) => `<tr>
       <td>${String(d.draw_no).padStart(4, '0')}</td>
@@ -273,23 +287,88 @@ $('winnerBody').addEventListener('click', async (ev) => {
   if (!d || !(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else on the TV?`))) return;
   working('winnersMsg', 'Drawing again…');
   await busy(b, async () => {
-    try { waitBadge(await rpc('raffle_redraw', { p_draw_id: d.id })); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
+    try { waitBadge(await newDraw(d.id)); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
     catch (e) { $('winnersMsg').textContent = e.message; }
     await loadWinners(); refresh();
   });
 });
+// ---------- provably fair: the locked list and the audit file
+async function latestSeal(withKeys = false) {
+  const { data, error } = await sb.from('raffle_seals').select(withKeys ? '*' : 'id, sealed_at, pool_size, pool_hash').order('id', { ascending: false }).limit(1);
+  if (error) throw error;
+  return data[0] ?? null;
+}
+async function showSeal() {
+  if (!stats?.fair_mode) {
+    $('sealInfo').textContent = 'Provably fair mode is off (Settings). Draws are random, but cannot be checked by others afterwards.';
+    $('sealBtn').hidden = $('unsealBtn').hidden = $('auditBtn').hidden = true; return;
+  }
+  $('sealBtn').hidden = $('auditBtn').hidden = false;
+  const s = await latestSeal().catch(() => null);
+  const used = s && winners.some((d) => d.seal_id === s.id);
+  $('sealInfo').innerHTML = s
+    ? `List locked at ${esc(new Date(s.sealed_at).toLocaleString())}: <b>${s.pool_size.toLocaleString()} people</b>, fingerprint <b class="print">${esc(shortPrint(s.pool_hash))}</b>. Role switches and attendee refreshes no longer change who can win, until Clear winners.`
+    : 'The list is not locked yet. It locks by itself at the first DRAW, or press Lock the list now, so a witness can note the fingerprint before the first draw.';
+  $('sealBtn').textContent = s ? 'Lock again' : 'Lock the list now';
+  $('sealBtn').hidden = !!used; $('unsealBtn').hidden = !s || !!used;
+}
+$('sealBtn').addEventListener('click', () => busy($('sealBtn'), async () => {
+  try { await rpc('raffle_seal', { p_pin: pin }); $('sealMsg').textContent = 'Locked. The TV shows the fingerprint.'; }
+  catch (e) { $('sealMsg').textContent = /function .*raffle_seal|schema cache/i.test(e.message) ? 'The database needs an update: run supabase/migrations/0005_fair_draw.sql in the Supabase SQL editor.' : e.message; }
+  await refresh(); await loadWinners();
+}));
+$('unsealBtn').addEventListener('click', () => busy($('unsealBtn'), async () => {
+  try { await rpc('raffle_unseal', { p_pin: pin }); $('sealMsg').textContent = 'Unlocked. The list locks again at the first DRAW.'; }
+  catch (e) { $('sealMsg').textContent = e.message; }
+  await refresh(); await loadWinners();
+}));
+// Everything needed to redo the draw: the locked list, and each draw's public random number.
+async function buildAudit() {
+  const seal = await latestSeal(true);
+  if (!seal) throw new Error('The list is not locked yet, so there is nothing to check.');
+  const { data: draws, error } = await sb.from('raffle_draws').select('*').eq('seal_id', seal.id).order('draw_no');
+  if (error) throw error;
+  const no = new Map(draws.map((d) => [d.id, d.draw_no]));
+  return {
+    format: 'rhic-raffle-audit/1',
+    event: `${EVENT.title} ${EVENT.titleAccent}`,
+    generated_at: new Date().toISOString(),
+    rule: 'People left = the locked list minus everyone already drawn from it, in byte order. n = how many are left. ' +
+      'index = SHA-256("<drand randomness>:<draw number>") as a whole number, modulo n. The winner is person number index, counting from 0.',
+    check_with: `${location.origin}${location.pathname.replace(/[^/]*$/, '')}verify.html`,
+    drand: { beacon: 'quicknet', chain: DRAND.chain, genesis_time: DRAND.genesis, period: DRAND.period, relay: DRAND.relays[0] },
+    seal: { id: seal.id, sealed_at: seal.sealed_at, pool_size: seal.pool_size, pool_hash: seal.pool_hash, keys: seal.keys },
+    draws: draws.map((d) => ({
+      draw_no: d.draw_no, key: `${d.role}:${d.attendee_id}`, winner: d.winner_name, company: d.winner_company,
+      status: d.status === 'absent' ? 'not here' : d.status, redraw_of_draw_no: d.redraw_of ? no.get(d.redraw_of) ?? null : null,
+      drawn_at: d.created_at, drand_round: d.drand_round, randomness: d.drand_randomness, signature: d.drand_signature,
+      pool_left: d.pool_left, pick_index: d.pick_index,
+    })),
+  };
+}
+$('auditBtn').addEventListener('click', () => busy($('auditBtn'), async () => {
+  try {
+    const audit = await buildAudit();
+    const blob = new Blob([JSON.stringify(audit, null, 1)], { type: 'application/json' });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `rhic-raffle-audit-${stamp}.json` });
+    document.body.appendChild(a); a.click(); a.remove();
+    $('sealMsg').textContent = `Audit file downloaded (${audit.draws.length} draw${audit.draws.length === 1 ? '' : 's'}). Open verify.html to check it, or share it.`;
+  } catch (e) { $('sealMsg').textContent = errMsg(e); }
+}));
+
 $('csvBtn').addEventListener('click', () => busy($('csvBtn'), async () => {
   await loadWinners();
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Draw no', 'Time', 'Name', 'Designation', 'Company', 'Country', 'Role', 'Attendee id', 'Status'],
-    ...winners.slice().reverse().map((d) => [d.draw_no, new Date(d.created_at).toLocaleString(), d.winner_name, d.winner_designation, d.winner_company, d.winner_country, d.role, d.attendee_id, d.status === 'absent' ? 'not here' : d.status])];
+  const rows = [['Draw no', 'Time', 'Name', 'Designation', 'Company', 'Country', 'Role', 'Attendee id', 'Status', 'drand round'],
+    ...winners.slice().reverse().map((d) => [d.draw_no, new Date(d.created_at).toLocaleString(), d.winner_name, d.winner_designation, d.winner_company, d.winner_country, d.role, d.attendee_id, d.status === 'absent' ? 'not here' : d.status, d.drand_round ?? ''])];
   const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `raffle-winners-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.appendChild(a); a.click(); a.remove();
 }));
 
 $('resetBtn').addEventListener('click', async () => {
-  if (!(await ask('Clear the winners list? Everyone can then be drawn again. Export the CSV first if you need it. This cannot be undone.'))) return;
+  if (!(await ask('Clear the winners list? Everyone can then be drawn again, and the locked list is unlocked. Download the audit file and the CSV first if you need them: this cannot be undone.'))) return;
   working('winnersMsg', 'Clearing winners…');
   await busy($('resetBtn'), async () => {
     try { await rpc('raffle_reset', { p_pin: pin }); $('winnersMsg').textContent = 'Winners cleared. Everyone can be drawn again.'; }
@@ -416,16 +495,16 @@ $('disconnectBtn').addEventListener('click', async () => {
 async function loadSettingsTab() {
   try {
     const s = await readSettings();
-    $('maxDraws').value = s.max_draws ?? 2; $('revealSec').value = s.reveal_seconds; $('nameStyle').value = s.name_style; $('showCompany').checked = s.show_company; $('newPin').value = '';
+    $('maxDraws').value = s.max_draws ?? 2; $('revealSec').value = s.reveal_seconds; $('nameStyle').value = s.name_style; $('showCompany').checked = s.show_company; $('fairMode').checked = s.fair_mode ?? false; $('newPin').value = '';
   } catch (e) { $('settingsMsg').textContent = e.message; }
 }
 $('settingsForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const newPin = $('newPin').value.trim();
   await busy(ev.currentTarget, async () => { try {
-    await rpc('raffle_set_settings', { p_pin: pin, p: { max_draws: Number($('maxDraws').value) || 2, reveal_seconds: Number($('revealSec').value), name_style: $('nameStyle').value, show_company: $('showCompany').checked, ...(newPin ? { new_pin: newPin } : {}) } });
+    await rpc('raffle_set_settings', { p_pin: pin, p: { max_draws: Number($('maxDraws').value) || 2, reveal_seconds: Number($('revealSec').value), name_style: $('nameStyle').value, show_company: $('showCompany').checked, fair_mode: $('fairMode').checked, ...(newPin ? { new_pin: newPin } : {}) } });
     if (newPin) pin = newPin;
-    $('settingsMsg').textContent = 'Saved.'; $('newPin').value = '';
+    $('settingsMsg').textContent = 'Saved.'; $('newPin').value = ''; refresh();
   } catch (e) { $('settingsMsg').textContent = e.message; } });
 });
 $('signOutDevice').addEventListener('click', async () => {
@@ -439,7 +518,7 @@ keepAwake();
 const setLink = (s) => { const d = $('linkDot'); d.className = `dot ${s}`; d.title = s; };
 setLink('polling');
 let debounce;
-watch(['raffle_draws', 'raffle_roles'], (table) => {
+watch(['raffle_draws', 'raffle_roles', 'raffle_seals'], (table) => {
   clearTimeout(debounce);
   debounce = setTimeout(() => { refresh(); if (staffOpen() && ((table === 'raffle_roles' && tab === 'roles') || (table === 'raffle_draws' && tab === 'winners'))) loadTab(); }, 150);
 }, setLink);

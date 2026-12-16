@@ -19,12 +19,13 @@ A 3D raffle draw for events. A TV on the wall shows a glass box full of folded t
 ## Setup (once)
 
 ### 1. Supabase
-1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql) and [`supabase/migrations/0003_reset_fix.sql`](supabase/migrations/0003_reset_fix.sql) and [`supabase/migrations/0004_draw_limit.sql`](supabase/migrations/0004_draw_limit.sql), in that order. 0004 adds **Number of draws** (staff menu → Settings, default 2): once that many winners are drawn, DRAW stays locked until **Clear winners**. Redraws for absent winners do not count.
+1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql) and [`supabase/migrations/0003_reset_fix.sql`](supabase/migrations/0003_reset_fix.sql) and [`supabase/migrations/0004_draw_limit.sql`](supabase/migrations/0004_draw_limit.sql), in that order. 0004 adds **Number of draws** (staff menu → Settings, default 2): once that many winners are drawn, DRAW stays locked until **Clear winners**. Redraws for absent winners do not count. Then run [`supabase/migrations/0005_fair_draw.sql`](supabase/migrations/0005_fair_draw.sql) for **provably fair mode** (step 5).
 2. In **Authentication → Users → Add user**, create one device account with the email `<username>@raffle.local`, for example `rhic@raffle.local`, and a strong password. Tick **Auto confirm**. The TV and tablet then sign in with just the username (`rhic`) and the password. The domain is `loginDomain` in `config.js`; typing a full email also works.
 3. In **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
 4. Deploy the Edge Function with **JWT verification off**:
    - CLI: `supabase functions deploy eventegration --no-verify-jwt --project-ref nzzsztakkwmolehwtaom`
    - or in the dashboard, **Edge Functions → Deploy a new function → Via Editor**: name it `eventegration`, paste [`supabase/functions/eventegration/index.ts`](supabase/functions/eventegration/index.ts), deploy, then in its **Details** turn off "Verify JWT".
+5. **Provably fair draw.** Deploy a second Edge Function the same way, named `fairdraw`, from [`supabase/functions/fairdraw/index.ts`](supabase/functions/fairdraw/index.ts), with "Verify JWT" off (CLI: `supabase functions deploy fairdraw --no-verify-jwt --project-ref nzzsztakkwmolehwtaom`). It needs no secrets. With it, each draw uses the next public random number from [drand](https://drand.love) and a locked, fingerprinted list, so anyone can check the result afterwards with [`verify.html`](verify.html). See [docs/FAIRNESS.md](docs/FAIRNESS.md). Without the function, switch **Provably fair draw** off in Settings, or DRAW will fail.
 
 `config.js` holds the project URL and the **publishable** key. Never put the secret (service-role) key in this project.
 
@@ -38,8 +39,8 @@ A 3D raffle draw for events. A TV on the wall shows a glass box full of folded t
 ### 3. Tablet staff menu (hold the RHIC logo 7 seconds, then the PIN)
 1. **Eventegration** tab: enter the event ID, then **Save & check**. Paste the API key and **Save key**. Under **Who can win**, keep **Badge printed** (or pick another) and **Save**.
 2. **Roles** tab: **Refresh attendee list**, then switch each role on or off. Each role shows who it includes, for example "badge printed only". Refresh again just before the draw: people join the list as their badges are printed. Role switches are kept across refreshes.
-3. **Winners** tab: the list of winners, **Export CSV**, and **Clear winners** to start over.
-4. **Settings** tab: change the PIN, how long the TV shows each result, and how the winner's name is shown.
+3. **Winners** tab: the list of winners, **Export CSV**, and **Clear winners** to start over. Under **Provably fair**: **Lock the list now** (the TV then shows the fingerprint, for a witness to note before the first draw; otherwise the first DRAW locks it), **Download audit file** after the draw, and **Check an audit file** (opens verify.html). The witness form is [docs/RHIC-Raffle-Witness-Certificate.pdf](docs/RHIC-Raffle-Witness-Certificate.pdf).
+4. **Settings** tab: number of draws, **Provably fair draw** (on by default), change the PIN, how long the TV shows each result, and how the winner's name is shown.
 
 ## Run it
 Double-click `start.bat`, or run `node server.js`. It prints the TV and tablet addresses, including the ones for other devices on the same Wi-Fi. Each device signs in once with the device account.
@@ -56,10 +57,14 @@ Edit [`event.js`](event.js) for the title on both screens and the line printed a
 index.html, main.js, style.css   TV page (three.js scene)
 kiosk.html, kiosk.js, kiosk.css  tablet
 backend.js                       Supabase connection, device sign-in, live updates (shared)
+badge.js                         the winner badge, drawn on TV and tablet
+fair.js, verify.html             provably fair rule + the public check page
 config.js                        Supabase URL + publishable key
 event.js                         event title + badge footer
 supabase/migrations/             database tables, security and draw functions
 supabase/functions/eventegration Edge Function: Eventegration sign-in + attendee download
+supabase/functions/fairdraw      Edge Function: provably fair draw with drand
+docs/                            fairness statement, witness certificate
 server.js, start.bat             tiny local web server
 ```
 

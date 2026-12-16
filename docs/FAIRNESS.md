@@ -4,10 +4,11 @@
 
 ## In short
 
-- **There are no pre-chosen winners.** No list of winners exists before the draw. Each winner is picked by the computer at the moment a staff member presses **DRAW**, never earlier.
+- **There are no pre-chosen winners.** No list of winners exists before the draw. Each winner is picked at the moment a staff member presses **DRAW**, never earlier.
 - **Nobody can choose who wins.** The DRAW button only starts the draw. It cannot name, prefer or block a person. The staff tablet has no way to pick a winner, and neither does the TV.
-- **Everyone in the draw has the same chance.** Each time, the computer picks one person at random from everyone who can still win. Nobody is weighted up or down.
+- **Everyone in the draw has the same chance.** Each time, one person is picked at random from everyone who can still win. Nobody is weighted up or down.
 - **You can win only once.** Once someone has been drawn, they are left out of every later draw.
+- **Anyone can check it afterwards.** The draw uses a public random number that nobody can know in advance, and the raffle publishes everything needed to redo each draw and get the same winner.
 
 ## Who is in the draw
 
@@ -21,61 +22,63 @@ Nothing else matters: not your name, your company, your country or when you regi
 
 ## What happens when DRAW is pressed
 
-1. A staff member presses **DRAW** on the tablet.
-2. The tablet asks the raffle's central database to make a draw. The request carries no name and no choice. It only says "draw now".
-3. The database takes everyone who can still win at that moment and **picks one at random**, using the database's built-in random number generator. No person makes or influences this choice.
-4. The result is saved straight away in the winners list, with a draw number and the time.
-5. The TV then plays the animation: the box, the tickets, the unfolding badge. **The animation is a presentation of a result already made.** The ticket you see lifted out does not decide anything, and the animation cannot change the result.
-
-The winner is known to the system at the moment of step 3, and not before. It is not known to anyone in advance, including the staff, the organisers and the developers.
+1. **The list is locked.** Before the first draw, everyone who can win is written down as a list of registration numbers, in a fixed order, and given a **fingerprint**: a 64-character code (SHA-256) computed from the list. If even one person were added or removed, the fingerprint would be completely different. The TV shows the first 16 characters from that moment on, so the audience and any witness can note them before anyone is drawn.
+2. **A staff member presses DRAW** on the tablet. The request carries no name and no choice. It only says "draw now".
+3. **The raffle waits for a public random number.** It takes the next number published by **drand** (drand.love), a public randomness service run by a network of universities and companies called the League of Entropy. drand publishes a new number every 3 seconds, signed by the network. The number used is always one published *after* the list was locked and after DRAW was pressed, so nobody (staff, organisers or developers) can know it beforehand.
+4. **A fixed rule turns the number into a winner.** The people still in the locked list are counted. The random number and the draw number are run through SHA-256 again, and the result, divided by the number of people left, gives a remainder. The person at that position in the list is the winner. The same number always gives the same winner, so anyone can redo it.
+5. **The result is saved straight away** with its draw number, its time, the drand round and its random number.
+6. **The TV plays the animation**: the box, the tickets, the unfolding badge. **The animation is a presentation of a result already made.** The ticket you see lifted out does not decide anything, and the animation cannot change the result.
 
 ## What staff can and cannot do
 
 | Staff **can** | Staff **cannot** |
 |---|---|
-| Choose which registration categories take part, before the draw | Pick, add or remove a single person |
-| Refresh the attendee list, so people whose badges were printed later are included | See or set who will win next |
-| Press DRAW | Change a result after it is made |
-| Redraw when the winner is not present (see below) | Make someone more or less likely to win |
-| Clear the whole winners list to start a new round (which also lets everyone win again) | Delete or hide a single draw: draws cannot be removed one by one, including redraws |
+| Choose which registration categories take part, before the list is locked | Pick, add or remove a single person |
+| Refresh the attendee list before locking, so people whose badges were printed later are included | Change the locked list once a winner has been drawn from it |
+| Lock the list early, so a witness can note the fingerprint | Choose or influence the random number |
+| Press DRAW | See or set who will win next |
+| Redraw when the winner is not present (see below) | Change a result after it is made |
+| Clear the whole winners list to start a new round (which also unlocks the list) | Delete or hide a single draw, including redraws |
 
-**If a winner is not present.** If the person called does not come forward, staff can press **Redraw**. The absent winner stays in the winners list, marked **"not here"**, and a new person is picked at random in exactly the same way. Only the latest winner can be redrawn, so an earlier result can never be replaced. Every redraw is visible in the winners list and in its export.
+**If a winner is not present.** If the person called does not come forward, staff can press **Redraw**. The absent winner stays in the winners list, marked **"not here"**, and a new person is picked from the same locked list with a new public random number, in exactly the same way. Only the latest winner can be redrawn, so an earlier result can never be replaced. Every redraw is in the winners list and in the audit file.
 
 The staff menu is protected by a PIN, and the TV and tablet must be signed in to the raffle account before they can do anything at all.
 
 ## Things we want to be open about
 
 - **One entry per registration.** The draw holds one entry per registration. A person registered under two categories, for example as both a Physician and a Speaker, has an entry in each, as long as both categories take part. This is rare. Organisers can avoid it by not entering both categories in the same draw.
-- **The list is only as complete as the last refresh.** Someone whose badge is printed after the attendee list was last refreshed is not in the draw until the next refresh. Staff refresh the list just before each draw session.
+- **The list is only as complete as the last refresh.** Someone whose badge is printed after the attendee list was last refreshed is not in the draw. Staff refresh the list just before locking it.
 - **Category choices are made by people.** Which categories take part is the organisers' decision. We recommend announcing it before the draw.
-- **The random choice is made by software.** It uses the standard random function of the database (PostgreSQL). It is unpredictable for this purpose, but it is not a certified lottery device.
-- **System administrators.** Like any computer system, the people who run the servers have technical access to the database. Every draw is recorded with its time and number, and the record is kept. The recommendations below make any interference visible.
+- **A draw that is started again would be visible.** Someone with access to the servers could, in theory, try to make a draw and throw it away. Every draw is saved with its draw number the moment it is made, and the drand rounds used for one locked list must come one after another, so a missing draw number or a gap would show in the audit file. A witness watching the TV also sees every draw.
+- **Provably fair mode can be switched off** in the staff settings, for example if the internet is down and drand cannot be reached. Then the database picks the winner with its built-in random function (see the technical reference). That is still random, but it cannot be checked afterwards. The TV shows "Provably fair" with the fingerprint only when the mode is on.
 
 ## How anyone can check the draw
 
-We recommend that the organisers:
+1. **Note the fingerprint.** Before the first draw, write down the 16 characters shown at the bottom left of the TV after "FINGERPRINT". A witness certificate for this is provided (*RHIC-Raffle-Witness-Certificate.pdf*).
+2. **Get the audit file.** After the draw, staff open the staff menu, go to **Winners** and press **Download audit file**. It contains the locked list (registration numbers only, no contact details), its fingerprint, and for each draw the drand round, its random number and its signature.
+3. **Check it in any browser.** Open **verify.html** on the raffle website and choose the audit file. The page downloads the public random numbers from drand itself, redoes every draw by the fixed rule and shows a green tick for each one that matches. It sends nothing anywhere.
+4. **Compare.** The fingerprint on the check page must start with the 16 characters noted from the TV, and the winners must be the people who were announced.
 
-1. **Announce the rules** before the draw: which categories take part, and that only attendees with a printed badge are included.
-2. **Draw in public**, on the TV, with an independent person watching the tablet if possible.
-3. **Export the winners list** (staff menu → Winners → Export CSV) straight after the draw and keep it. It shows every draw number, time, winner, category, and any "not here" redraws, in order. **Always export before using Clear winners**, because clearing empties the list.
-4. **Keep this document available** to anyone who asks.
+We also recommend that the organisers announce the rules before the draw, draw in public with an independent witness, and **always download the audit file before using Clear winners**, because clearing empties the list.
 
 ## Technical reference
 
 For anyone who wants the detail.
 
-- **Where the choice is made.** In the database, in the function `raffle_draw()` (and `raffle_redraw()` for an absent winner). Both use the same helper, `_raffle_pick_winner()`. `raffle_draw()` takes **no arguments**, so the tablet has nothing to pass except the request itself.
-- **The choice, as written in the code:**
-  ```sql
-  select a.* from raffle_attendees a
-  join raffle_roles r on r.role = a.role and r.enabled              -- category is switched on
-  where a.active                                                    -- in the latest attendee list (badge printed)
-    and not exists (select 1 from raffle_draws d                    -- not drawn before
-                    where d.role = a.role and d.attendee_id = a.attendee_id)
-  order by random()                                                 -- random order
-  limit 1;                                                          -- take the first
+- **Where it happens.** The draw is made by the Edge Function `fairdraw`, which fetches the drand round, and the database functions `raffle_fair_prepare()` and `raffle_fair_draw()` in `supabase/migrations/0005_fair_draw.sql`. Only that server function may call them; the tablet cannot pass in a number of its own.
+- **The random number.** drand *quicknet* (a round every 3 seconds since 23 August 2023). The round used is the first one at least half a second after both the list lock and the DRAW request, and later than every round already used for that list. The database refuses a round from before the lock, a round more than 60 seconds old, a reused round, and a number that does not match its signature (for quicknet, the number is the SHA-256 of the signature).
+- **The rule, as written in the code:**
+  ```text
+  list   = every key "role:registration-id" in the locked list, sorted by byte
+  left   = list minus everyone already drawn from it (winners and "not here")
+  n      = number of people in left
+  index  = SHA-256("<drand randomness>:<draw number>"), read as one number, modulo n
+  winner = left[index]                                     (counting from 0)
+  fingerprint = SHA-256(list joined by newlines)
   ```
-- **No direct changes.** The TV and tablet can only read the raffle tables. Every change, including a draw, goes through these database functions, which enforce the rules above. Row-level security blocks direct writes.
+- **The same rule twice.** It is written once in SQL (`0005_fair_draw.sql`) and once in JavaScript (`fair.js`), which **verify.html** uses. Both give the same winner for the same file.
+- **If provably fair mode is off**, the database picks with `order by random() limit 1` over everyone who can still win (`_raffle_pick_winner()`).
+- **No direct changes.** The TV and tablet can only read the raffle tables. Every change, including a draw, goes through database functions that enforce the rules above. Row-level security blocks direct writes.
 - **One draw at a time.** A lock means two draws can never run at once, and a new draw cannot start while one is still on screen.
 - **Attendance.** The attendee list is downloaded from the Eventegration Attendees API with the filter `presence=printed`, so it only contains people whose badge was printed.
 - **The source code** is kept in the project repository and can be reviewed on request.

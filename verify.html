@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check the Raffle Draw</title>
+  <link rel="icon" href="assets/brand/rhic-logo.png">
+  <style>
+    @font-face { font-family: 'Archivo'; src: url('assets/fonts/archivo-var.woff2') format('woff2-variations'); font-weight: 100 900; font-stretch: 62% 125%; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/inter-var.woff2') format('woff2-variations'); font-weight: 100 900; }
+    :root { --navy: #0d2c49; --navy-900: #081a2b; --teal: #1e9789; --teal-300: #7ed9cd; --ink: #0e2233; --ink-600: #3e5468; --border: #dce6ee; --bad: #b5452f; --ok: #15706a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; color: var(--ink); background: #f4f8fa; line-height: 1.55; }
+    header { background: var(--navy-900); color: #fff; padding: 28px 24px 30px; }
+    header .in, main { max-width: 860px; margin: 0 auto; }
+    header img { height: 54px; display: block; margin-bottom: 18px; }
+    .eyebrow { font-family: 'Archivo', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--teal-300); }
+    h1 { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 105%; font-size: clamp(26px, 4vw, 38px); margin: 6px 0 8px; line-height: 1.1; }
+    header p { margin: 0; color: rgba(255,255,255,.78); max-width: 46em; }
+    main { padding: 24px; }
+    h2 { font-family: 'Archivo', sans-serif; font-size: 17px; letter-spacing: .03em; text-transform: uppercase; color: var(--navy); margin: 30px 0 10px; }
+    .drop { display: block; border: 2px dashed #9fb6c8; background: #fff; padding: 30px; text-align: center; cursor: pointer; border-radius: 4px; }
+    .drop.over { border-color: var(--teal); background: #eef9f7; }
+    .drop b { font-family: 'Archivo', sans-serif; font-size: 18px; color: var(--navy); }
+    .drop input { display: none; }
+    #summary { margin: 20px 0 6px; padding: 16px 18px; font-weight: 600; border-left: 5px solid var(--ink-600); background: #fff; }
+    #summary.ok { border-color: var(--ok); color: var(--ok); }
+    #summary.bad { border-color: var(--bad); color: var(--bad); }
+    #facts { color: var(--ink-600); font-size: 14px; margin: 6px 0 0; }
+    ol#checks { list-style: none; padding: 0; margin: 12px 0; }
+    #checks li { background: #fff; border: 1px solid var(--border); padding: 12px 14px 12px 46px; margin: 8px 0; position: relative; }
+    #checks li::before { position: absolute; left: 14px; top: 11px; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+    #checks li.ok::before { content: '✓'; background: var(--ok); }
+    #checks li.bad::before { content: '✗'; background: var(--bad); }
+    #checks b { display: block; }
+    #checks span { color: var(--ink-600); font-size: 14px; word-break: break-word; }
+    .how { background: #fff; border: 1px solid var(--border); padding: 4px 20px; }
+    .how li { margin: 8px 0; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #eef3f7; padding: 1px 5px; }
+    footer { color: var(--ink-600); font-size: 13px; padding: 10px 24px 40px; max-width: 860px; margin: 0 auto; }
+    a { color: var(--teal); }
+  </style>
+</head>
+<body>
+  <header><div class="in">
+    <img src="assets/brand/rhic-logo.png" alt="The Royal Hospital International Congress">
+    <div class="eyebrow">Raffle Draw · independent check</div>
+    <h1>Check that the draw was fair</h1>
+    <p>Load the audit file from the raffle. This page, in your own browser, redoes every draw from the public random numbers and tells you whether the same winners come out. It sends nothing anywhere: it only downloads the public numbers from drand.</p>
+  </div></header>
+
+  <main>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".json,application/json">
+      <b>Choose the audit file</b><br>
+      <span>or drop it here (rhic-raffle-audit-….json)</span>
+    </label>
+
+    <div id="result" hidden>
+      <div id="summary"></div>
+      <p id="facts"></p>
+      <ol id="checks"></ol>
+    </div>
+
+    <h2>What is checked</h2>
+    <ol class="how">
+      <li><b>The list of people was fixed before anyone was drawn.</b> Everyone who could win is in the file as <code>role:registration-id</code>, in a fixed order. Its fingerprint (SHA-256) was shown on the TV from the moment it was locked. If anyone was added or removed later, the fingerprint would not match.</li>
+      <li><b>The random number came from outside, after the list was locked.</b> Each draw used one round of <a href="https://drand.love" target="_blank" rel="noopener">drand</a>, a public random number made every 3 seconds by a network of universities and companies (the League of Entropy). Nobody, including the organiser, can know a round before it is published. This page downloads each round itself and compares it.</li>
+      <li><b>The winner follows from the number by a fixed rule.</b> People left = the list minus everyone already drawn. <code>index = SHA-256("randomness:draw number") mod people left</code>. The winner is the person at that index (counting from 0). This page recomputes it.</li>
+    </ol>
+    <p style="font-size:14px;color:var(--ink-600)">For the strongest check, also verify the drand signatures with drand's own tools (the signature of each round is in the file), and compare the fingerprint with the one a witness noted from the TV before the first draw.</p>
+  </main>
+  <footer>The code that drew and the code on this page are the same rule: <code>fair.js</code> and <code>supabase/migrations/0005_fair_draw.sql</code>.</footer>
+
+  <script type="module">
+    import { verifyAudit, shortPrint } from './fair.js';
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    async function check(file) {
+      if (typeof file === 'string') { const url = file; file = { text: async () => { const r = await fetch(url); if (!r.ok) throw new Error(); return r.text(); } }; }
+      $('result').hidden = false; $('checks').innerHTML = '';
+      $('summary').className = ''; $('summary').textContent = 'Checking…'; $('facts').textContent = '';
+      let audit;
+      try { audit = JSON.parse(await file.text()); }
+      catch { $('summary').className = 'bad'; $('summary').textContent = 'This is not an audit file (it could not be read as JSON).'; return; }
+      if (audit.format !== 'rhic-raffle-audit/1') { $('summary').className = 'bad'; $('summary').textContent = 'This is not a raffle audit file.'; return; }
+      $('facts').innerHTML = `${esc(audit.event ?? '')} · list locked ${esc(new Date(audit.seal?.sealed_at).toLocaleString())} · ${audit.seal?.pool_size?.toLocaleString?.() ?? '?'} people · fingerprint <code>${esc(shortPrint(audit.seal?.pool_hash))}</code> (full: <code>${esc(audit.seal?.pool_hash)}</code>) · ${audit.draws?.length ?? 0} draw(s)`;
+      const ok = await verifyAudit(audit, (s) => {
+        const li = document.createElement('li'); li.className = s.ok ? 'ok' : 'bad';
+        li.innerHTML = `<b>${esc(s.title)}</b><span>${esc(s.detail)}</span>`;
+        $('checks').append(li);
+      });
+      $('summary').className = ok ? 'ok' : 'bad';
+      $('summary').textContent = ok
+        ? (audit.draws.length ? 'Every check passed: each winner is exactly the one the public random number and the fixed rule give.' : 'The list checks out. No draws yet.')
+        : 'Some checks did NOT pass. See the red lines below.';
+    }
+
+    // verify.html?file=<link to an audit file>: checks a published file straight away
+    const linked = new URLSearchParams(location.search).get('file');
+    if (linked) check(linked);
+
+    $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) check(f); });
+    const drop = $('drop');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) check(f); });
+  </script>
+</body>
+</html>

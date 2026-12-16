@@ -33,6 +33,7 @@
     <div class="stage">
       <div class="draw-wrap"><button id="drawBtn" disabled><span class="spin"></span><span id="drawLabel">DRAW</span></button></div>
       <p id="message" class="message">Connecting…</p>
+      <p id="fairLine" class="fair-line"></p>
     </div>
 
     <p class="credit">Developed by <img src="assets/brand/turquoise-logo.png" alt="Turquoise Technologies"></p>
@@ -90,6 +91,12 @@
         <div class="row left"><button id="csvBtn">Export CSV</button><button class="danger" id="resetBtn">Clear winners</button></div>
         <p class="meta">If the latest winner is not here, press <b>Redraw</b> on their row: they are marked "not here" and someone else is drawn on the TV. Clear winners empties this list so everyone can be drawn again; attendees and role switches are kept.</p>
         <p class="note" id="winnersMsg"></p>
+        <div class="fair-box">
+          <h3>Provably fair</h3>
+          <p class="meta" id="sealInfo"></p>
+          <div class="row left"><button id="sealBtn" hidden>Lock the list now</button><button class="ghost" id="unsealBtn" hidden>Unlock</button><button id="auditBtn" hidden>Download audit file</button><a class="ghost-link" href="verify.html" target="_blank" rel="noopener">Check an audit file ↗</a></div>
+          <p class="note" id="sealMsg"></p>
+        </div>
         <div class="table-wrap"><table class="winners"><thead><tr><th>No.</th><th>Time</th><th>Winner</th><th>Role</th><th></th></tr></thead><tbody id="winnerBody"></tbody></table></div>
       </section>
 
@@ -158,6 +165,7 @@
             <select id="nameStyle"><option value="full">Full name</option><option value="short">First name + initial</option></select>
           </label>
           <label class="check"><input id="showCompany" type="checkbox"> Show the winner's company</label>
+          <label class="check"><input id="fairMode" type="checkbox"> Provably fair draw: lock the list and use the public random number from drand, so anyone can check the result (needs the fairdraw Edge Function)</label>
           <label>New staff PIN <input id="newPin" type="password" inputmode="numeric" placeholder="Leave empty to keep"></label>
           <div class="row left"><button>Save</button><span class="note" id="settingsMsg"></span></div>
         </form>

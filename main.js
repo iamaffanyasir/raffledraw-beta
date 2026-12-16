@@ -9,6 +9,7 @@ import { sb, rpc, signedIn, watch, winnerName, roleLabel, roleColor, keepAwake }
 import { RHIC, markPath, ticketPath, setFont, drawBadge } from './badge.js';
 import { Sfx } from './sfx.js';
 import { Confetti } from './confetti.js';
+import { shortPrint } from './fair.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -604,8 +605,9 @@ async function nextDraw() {
 // ------------------------------------------------------------------ winners under the heading
 // Only draws whose reveal is over (status done): a winner appears here once the TV has shown them.
 const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let wallKey = '';
+let wallKey = '', printKey = '';
 async function loadWall() {
+  loadPrint();
   const { data, error } = await sb.from('raffle_draws').select('*').eq('status', 'done').order('draw_no');
   if (error) return;
   const key = data.map((d) => d.id).join(',') + settings.name_style + settings.show_company;
@@ -613,6 +615,18 @@ async function loadWall() {
   wallKey = key;
   $('winners').innerHTML = data.map((d, i) => `<div class="w"><span>Winner ${i + 1}</span><b>${escHtml(winnerName(d, settings.name_style))}</b>${
     settings.show_company && d.winner_company ? `<i>${escHtml(d.winner_company)}</i>` : ''}</div>`).join('');
+}
+
+// Provably fair mode: once the list is locked, its fingerprint stays on screen, so anyone can
+// note it before the first draw and compare it with the audit file afterwards.
+async function loadPrint() {
+  const { data, error } = await sb.from('raffle_seals').select('id, pool_size, pool_hash').order('id', { ascending: false }).limit(1);
+  if (error) return;   // no fair-mode tables yet
+  const s = data[0], key = s ? s.id + s.pool_hash : '';
+  if (key === printKey) return;
+  printKey = key;
+  $('fairPrint').hidden = !s;
+  if (s) $('fairPrint').innerHTML = `Provably fair · ${s.pool_size.toLocaleString()} people locked · fingerprint<b>${shortPrint(s.pool_hash)}</b>`;
 }
 
 // ------------------------------------------------------------------ draws from the tablet
@@ -698,7 +712,7 @@ Promise.all([assetsReady, fontsReady, backdropReady, signedIn('screen')]).then(a
   phase = 'idle'; setUI('idle');
   keepAwake();
   setLink('polling');
-  watch(['raffle_draws'], (_t, p) => { if (p.eventType === 'INSERT') enqueue(p.new); else loadWall(); }, setLink);
+  watch(['raffle_draws', 'raffle_seals'], (t, p) => { if (t === 'raffle_draws' && p.eventType === 'INSERT') enqueue(p.new); else loadWall(); }, setLink);
   loadWall();
   heartbeat(); setInterval(heartbeat, 4000);
   pump();

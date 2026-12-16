@@ -87,6 +87,11 @@ body.busy #title { opacity: 0; transform: translateY(-20px); }
   display: flex; align-items: center; gap: .7vw; padding: .45vh .5vh .45vh 1.1vw; border-radius: 999px; background: rgba(8,26,43,.62); backdrop-filter: blur(4px);
   font-family: var(--display); font-weight: 600; font-stretch: 105%; font-size: clamp(10px, 1.1vh, 17px); letter-spacing: .16em; text-transform: uppercase; color: rgba(255,255,255,.78); }
 #credit img { display: block; height: clamp(18px, 2.6vh, 38px); width: auto; background: #fff; border-radius: 999px; padding: .35vh .9vh; }
+/* provably fair: the locked list's fingerprint, for the audience and the witness */
+#fairPrint { position: fixed; left: 1.4vw; bottom: 1.2vh; z-index: 3; margin: 0; pointer-events: none; white-space: nowrap;
+  padding: .7vh 1.1vw; border-radius: 999px; background: rgba(8,26,43,.62); backdrop-filter: blur(4px);
+  font-family: var(--display); font-weight: 600; font-stretch: 105%; font-size: clamp(10px, 1.1vh, 17px); letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.78); }
+#fairPrint b { font-family: ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: .08em; color: #7ed9cd; text-transform: none; margin-left: .4em; }
 #cornerLogo { position: fixed; top: 3vh; right: 3vw; z-index: 3; height: clamp(36px, 6vh, 70px); width: auto; opacity: 0; transition: opacity .6s; pointer-events: none;
   filter: drop-shadow(0 2px 10px rgba(0,0,0,.5)); }
 body.busy #cornerLogo { opacity: .95; }
