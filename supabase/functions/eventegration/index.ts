@@ -1,10 +1,13 @@
 // Eventegration bridge for the raffle.
 //
-// The Eventegration API answers no browser (no CORS) and its attendee directory needs an
-// attendee's session token. So the tablet asks this function, and this function:
-//   - signs a staff attendee in to Eventegration (email code or password) and keeps the token
-//     in raffle_secrets, which no browser can read;
-//   - downloads the attendee directory into raffle_attendees and raffle_roles.
+// The Eventegration API answers no browser (no CORS), and its keys must stay on a server.
+// So the tablet asks this function, and this function downloads attendees into
+// raffle_attendees and raffle_roles, in one of two ways:
+//   - Attendees API (preferred): the organiser's API key, kept in raffle_secrets, which no
+//     browser can read. Reads each role the key allows, filtered by presence, so the draw can
+//     hold only people whose badge was printed (who actually came).
+//   - Attendee directory (older): a staff attendee's session token, from an email-code or
+//     password sign-in, used when no API key is saved.
 //
 // Every call needs a signed-in raffle device (Supabase session) AND the staff PIN.
 // Deploy with JWT verification off (the function checks the session itself):
@@ -13,7 +16,49 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const API = 'https://api-reception.eventegration.com/v1';
-const PAGE = 200; // the directory's maximum page size
+const PAGE = 200;      // the attendee directory's maximum page size
+const API_PAGE = 500;  // the Attendees API's maximum page size
+
+// Attendees API presence values, and who each one lets in (by the guide's rules).
+const PRESENCE = ['all', 'scanned_or_printed', 'scanned', 'printed', 'scanned_and_printed'] as const;
+type Presence = typeof PRESENCE[number];
+const DEFAULT_PRESENCE: Presence = 'printed';
+// Every set a key may narrow to: a key's own presence, plus these.
+const NARROWER: Record<Presence, Presence[]> = {
+  all: ['scanned_or_printed', 'scanned', 'printed', 'scanned_and_printed'],
+  scanned_or_printed: ['scanned', 'printed', 'scanned_and_printed'],
+  scanned: ['scanned_and_printed'],
+  printed: ['scanned_and_printed'],
+  scanned_and_printed: [],
+};
+const within = (a: Presence, b: Presence) => a === b || NARROWER[b].includes(a); // everyone in a is also in b
+/** The presence to ask for: exactly the wish if the key allows it; the key's own set if that is
+ *  already inside the wish; otherwise "scanned and printed", which is inside every wish. */
+function presenceFor(keyP: Presence, wish: Presence): { ask: Presence | null; got: Presence } {
+  if (wish === keyP) return { ask: null, got: keyP };
+  if (NARROWER[keyP].includes(wish)) return { ask: wish, got: wish };
+  if (within(keyP, wish)) return { ask: null, got: keyP };
+  return { ask: 'scanned_and_printed', got: 'scanned_and_printed' };
+}
+
+// The API's field names are the event's form labels ("Full Name", "Company", ...), so they are
+// matched loosely. Email, mobile and phone are never asked for: the raffle stores no contact details.
+const norm = (f: string) => f.toLowerCase().replace(/[^a-z0-9]/g, '');
+const FIELD = {
+  name: ['fullname', 'name', 'attendeename', 'participantname', 'delegatename', 'nameonbadge', 'badgename'],
+  first: ['firstname', 'givenname', 'forename'],
+  last: ['lastname', 'surname', 'familyname'],
+  designation: ['designation', 'jobtitle', 'position', 'title', 'jobdesignation', 'profession', 'speciality', 'specialty'],
+  company: ['company', 'companyname', 'organization', 'organisation', 'organizationname', 'organisationname', 'institution', 'hospital', 'employer', 'workplace'],
+  country: ['country', 'countryofresidence', 'nationality', 'countryname'],
+};
+function pickFields(fields: string[]) {
+  const find = (names: string[]) => names.map((n) => fields.find((f) => norm(f) === n)).find(Boolean) ?? null;
+  const m = { id: fields.find((f) => norm(f) === 'id') ?? 'id', name: find(FIELD.name), first: find(FIELD.first), last: find(FIELD.last),
+    designation: find(FIELD.designation), company: find(FIELD.company), country: find(FIELD.country) };
+  const ask = [...new Set([m.id, m.name, m.first, m.last, m.designation, m.company, m.country].filter(Boolean) as string[])];
+  return { m, ask };
+}
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -75,9 +120,101 @@ async function account() {
 }
 
 // ------------------------------------------------------------------ actions
+async function wishedPresence(): Promise<Presence> {
+  const p = await secret('ee_presence');
+  return (PRESENCE as readonly string[]).includes(p ?? '') ? p as Presence : DEFAULT_PRESENCE;
+}
+
 async function status() {
   const { data: s } = await db.from('raffle_settings').select('event_id,last_sync_at,last_sync_count').eq('id', 1).single();
-  return { eventId: s?.event_id ?? null, connected: !!(await secret('ee_token')), account: await account(), lastSyncAt: s?.last_sync_at, lastSyncCount: s?.last_sync_count };
+  const key = await secret('ee_api_key'), lastApi = await secret('ee_api_roles');
+  return {
+    eventId: s?.event_id ?? null, connected: !!(await secret('ee_token')), account: await account(),
+    lastSyncAt: s?.last_sync_at, lastSyncCount: s?.last_sync_count,
+    apiKey: key ? { ends: key.slice(-4) } : null, presence: await wishedPresence(),
+    apiRoles: lastApi ? JSON.parse(lastApi) : null,   // from the last API download: role, presence used, count
+  };
+}
+
+/** GET the Attendees API with the saved key. */
+async function keyApi(path: string, key: string) {
+  try { return await api(path, { token: key }); }
+  catch (e) {
+    if (e instanceof Fail && e.status === 401) throw new Fail(401, 'Eventegration refused the API key. Check it with the organiser and save it again.', 'bad-key');
+    throw e;
+  }
+}
+
+/** What a key may read for the event: roles, fields, presence. */
+async function meta(key: string) {
+  const ev = await eventId();
+  try { return { ev, m: await keyApi(`/events/${encodeURIComponent(ev)}/meta`, key) }; }
+  catch (e) {
+    if (e instanceof Fail && e.status === 404) throw new Fail(404, `Eventegration does not know event ${ev} for this API key.`, 'no-event');
+    if (e instanceof Fail && e.status === 403) throw new Fail(403, `This API key has no access to event ${ev}.`, 'no-access');
+    throw e;
+  }
+}
+
+async function saveKey(raw: unknown) {
+  const key = String(raw ?? '').trim();
+  if (!key) { await setSecret('ee_api_key', null); await setSecret('ee_api_roles', null); return status(); }
+  const { m } = await meta(key);   // check it before keeping it
+  await setSecret('ee_api_key', key);
+  const roles = (m.roles ?? []).filter((r: any) => r.available !== false);
+  return { ...(await status()), checked: roles.map((r: any) => ({ role: r.role, presence: r.presence, fields: r.fields })) };
+}
+
+async function savePresence(raw: unknown) {
+  if (!(PRESENCE as readonly string[]).includes(String(raw))) throw new Fail(400, 'Unknown presence setting.');
+  await setSecret('ee_presence', String(raw));
+  return status();
+}
+
+/** Download every role the API key allows, filtered by presence, into a byKey map. */
+async function downloadWithKey(key: string, started: string) {
+  const { ev, m: md } = await meta(key);
+  const wish = await wishedPresence();
+  const byKey = new Map<string, any>(), roleOrder: string[] = [], summary: any[] = [], skipped: string[] = [];
+  for (const r of md.roles ?? []) {
+    if (!r?.role || r.available === false) continue;
+    const keyP: Presence = (PRESENCE as readonly string[]).includes(r.presence) ? r.presence : 'all';
+    const { ask: presence, got } = presenceFor(keyP, wish);
+    const { m, ask } = pickFields(Array.isArray(r.fields) ? r.fields : []);
+    roleOrder.push(r.role);
+    let cursor: string | null = null, count = 0, applied: string = got;
+    try {
+      for (let page = 0; page < 2000; page++) {
+        const q = new URLSearchParams({ limit: String(API_PAGE), fields: ask.join(',') });
+        if (presence) q.set('presence', presence);
+        if (cursor) q.set('cursor', cursor);
+        const res = await keyApi(`/events/${encodeURIComponent(ev)}/registrations/${encodeURIComponent(r.role)}?${q}`, key);
+        if (res?.presence) applied = res.presence;
+        for (const a of res?.data ?? []) {
+          const id = a?.[m.id] ?? a?.id;
+          if (id == null || id === '') continue;
+          const name = (m.name && a[m.name]) || [m.first && a[m.first], m.last && a[m.last]].filter(Boolean).join(' ') || null;
+          const k = `${r.role}\u0000${id}`;
+          if (!byKey.has(k)) count++;
+          byKey.set(k, {
+            role: r.role, attendee_id: String(id), name: name ? String(name).trim() : null,
+            designation: m.designation ? (a[m.designation] ?? null) : null, company: m.company ? (a[m.company] ?? null) : null,
+            country: m.country ? (a[m.country] ?? null) : null, active: true, synced_at: started,
+          });
+        }
+        cursor = res?.next_cursor ?? null;
+        if (!cursor) break;
+      }
+    } catch (e) {
+      // A role that is gone (404) or not granted (403) is skipped; anything else stops the refresh.
+      if (e instanceof Fail && (e.status === 403 || e.status === 404)) { skipped.push(r.role); roleOrder.pop(); continue; }
+      throw e;
+    }
+    summary.push({ role: r.role, presence: applied, count, fields: { name: !!(m.name || m.first), designation: !!m.designation, company: !!m.company, country: !!m.country } });
+  }
+  if (!roleOrder.length) throw new Fail(409, 'The API key gives access to no role of this event. Ask the organiser which roles it includes.', 'no-roles');
+  await setSecret('ee_api_roles', JSON.stringify(summary));
+  return { byKey, roleOrder, summary, skipped, wish };
 }
 
 async function event() {
@@ -93,9 +230,14 @@ async function signedIn(r: any, email: string) {
 }
 
 async function sync() {
-  const token = await secret('ee_token');
-  if (!token) throw new Fail(400, 'Sign in to Eventegration first.', 'no-token');
   const started = new Date().toISOString();
+  const key = await secret('ee_api_key');
+  if (key) {
+    const d = await downloadWithKey(key, started);
+    return store([...d.byKey.values()], d.roleOrder, started, { source: 'api', presence: d.wish, roles: d.summary, skipped: d.skipped });
+  }
+  const token = await secret('ee_token');
+  if (!token) throw new Fail(400, 'Save the Attendees API key first (or sign in to Eventegration).', 'no-token');
 
   // One list across every published role, 200 at a time. nextCursor is null at the end.
   // Keyed by role + id: the directory can list the same person twice (on two pages, or twice
@@ -139,6 +281,11 @@ async function sync() {
       ? 'The directory came back empty. Check which roles the organiser published.'
       : 'The organiser has not published any role to the attendee directory yet.', 'empty-directory');
   }
+  return store(people, roleOrder, started, { source: 'directory' });
+}
+
+/** Save a download: upsert the people, retire anyone not in it, refresh the role counts. */
+async function store(people: any[], roleOrder: string[], started: string, extra: Record<string, unknown>) {
 
   for (let i = 0; i < people.length; i += 1000) {
     const { error } = await db.from('raffle_attendees').upsert(people.slice(i, i + 1000), { onConflict: 'role,attendee_id' });
@@ -156,7 +303,7 @@ async function sync() {
   if (error) throw new Fail(500, error.message);
 
   await db.from('raffle_settings').update({ last_sync_at: started, last_sync_count: people.length }).eq('id', 1);
-  return { count: people.length, roles: roleOrder.map((role) => ({ role, count: counts.get(role) })), missingNames: people.filter((p) => !p.name).length };
+  return { count: people.length, roles: roleOrder.map((role) => ({ role, count: counts.get(role) ?? 0 })), missingNames: people.filter((p) => !p.name).length, ...extra };
 }
 
 // ------------------------------------------------------------------ entry
@@ -187,6 +334,8 @@ Deno.serve(async (req) => {
         await setSecret('ee_token', null); await setSecret('ee_account', null);
         return json({ connected: false });
       case 'sync': return json(await sync());
+      case 'apikey': return json(await saveKey(body.key));
+      case 'presence': return json(await savePresence(body.presence));
       default: throw new Fail(400, 'Unknown action.');
     }
   } catch (e) {

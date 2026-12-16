@@ -51,11 +51,6 @@ function render() {
   $('screenText').textContent = !stats ? 'Connecting…' : stats.screen_online ? 'TV connected' : 'TV not connected';
   $('screenPill').className = `pill ${!stats ? '' : stats.screen_online ? 'ok' : 'bad'}`;
 
-  if (stats) {
-    $('statEligible').textContent = stats.eligible.toLocaleString();
-    $('statWinners').textContent = (stats.winners ?? 0).toLocaleString();
-    $('statRoles').textContent = stats.roles_on != null ? String(stats.roles_on) : '–';
-  }
 }
 
 let refreshing = false, again = false;
@@ -63,8 +58,7 @@ async function refresh() {
   if (refreshing) { again = true; return; }
   refreshing = true;
   try {
-    const [st, on] = await Promise.all([rpc('raffle_stats'), sb.from('raffle_roles').select('role', { count: 'exact', head: true }).eq('enabled', true)]);
-    stats = { ...st, roles_on: on.error ? null : on.count };
+    stats = await rpc('raffle_stats');
     if (message.text === 'Connecting…') message = { text: '', err: false };
   } catch (e) {
     if (!stats) message = { text: errMsg(e), err: true };
@@ -170,16 +164,21 @@ async function readSettings() {
 const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 
 // ---------- roles
+const PRESENCE_LABEL = { all: 'everyone registered', scanned_or_printed: 'badge printed or scanned', scanned: 'scanned at a gate',
+  printed: 'badge printed only', scanned_and_printed: 'badge printed and scanned' };
+let apiRoles = null;   // from the last API download: [{ role, presence, count }]
 async function loadRoles() {
   if (!$('roleList').children.length) $('roleList').innerHTML = `<div class="loading-line">${SPIN}Loading roles…</div>`;
+  bridge('status', pin).then((st) => { const was = JSON.stringify(apiRoles); apiRoles = st.apiKey ? st.apiRoles : null; if (JSON.stringify(apiRoles) !== was && tab === 'roles') loadRoles(); }).catch(() => {});
   try {
     const [{ data: roles, error }, s] = await Promise.all([sb.from('raffle_roles').select('*').order('sort'), readSettings()]);
     if (error) throw error;
     $('syncInfo').textContent = `Attendee list last refreshed: ${when(s.last_sync_at)}${s.last_sync_count != null ? ` · ${s.last_sync_count.toLocaleString()} people` : ''}`;
+    const pres = (role) => { const r = apiRoles?.find((x) => x.role === role); return r ? `<span class="presence">${esc(PRESENCE_LABEL[r.presence] ?? r.presence)}</span>` : ''; };
     $('roleList').innerHTML = roles.length ? roles.map((r) => `
       <div class="role">
         <label class="switch"><input type="checkbox" data-role="${esc(r.role)}" ${r.enabled ? 'checked' : ''}><span></span></label>
-        <div class="name">${esc(roleLabel(r.role))}</div>
+        <div class="name">${esc(roleLabel(r.role))}${pres(r.role)}</div>
         <div class="count">${r.attendee_count.toLocaleString()} people</div>
       </div>`).join('') : '<p class="meta">No roles yet. Set the event and sign in to Eventegration, then refresh the attendee list.</p>';
   } catch (e) { $('roleList').innerHTML = `<p class="err">${esc(errMsg(e))}</p>`; }
@@ -198,8 +197,11 @@ $('syncBtn').addEventListener('click', async () => {
   btn.classList.add('loading'); btn.disabled = true; working('syncMsg', 'Downloading the attendee directory…');
   try {
     const r = await bridge('sync', pin);
-    $('syncMsg').textContent = `Done: ${r.count.toLocaleString()} people in ${r.roles.length} role${r.roles.length === 1 ? '' : 's'}.` +
-      (r.missingNames ? ` ${r.missingNames} have no published name and will show as role + number.` : '');
+    if (r.source === 'api') apiRoles = r.roles;
+    $('syncMsg').textContent = `Done: ${r.count.toLocaleString()} people in ${r.roles.length} role${r.roles.length === 1 ? '' : 's'}` +
+      (r.source === 'api' ? ` (${PRESENCE_LABEL[r.presence] ?? r.presence}).` : '.') +
+      (r.skipped?.length ? ` Skipped, no access: ${r.skipped.map(roleLabel).join(', ')}.` : '') +
+      (r.missingNames ? ` ${r.missingNames} have no name and will show as role + number.` : '');
   } catch (e) { $('syncMsg').textContent = e.message; }
   finally { btn.classList.remove('loading'); btn.disabled = false; loadRoles(); refresh(); }
 });
@@ -264,11 +266,47 @@ async function loadEvent() {
   try {
     const s = await readSettings();
     $('eventId').value = s.event_id ?? '';
-    working('accountMsg', 'Checking the Eventegration sign-in…');
+    working('accountMsg', 'Checking the Eventegration sign-in…'); working('keyMsg', 'Checking…');
     const st = await bridge('status', pin);
-    showAccount(st);
+    showAccount(st); showKey(st);
   } catch (e) { $('accountMsg').textContent = e.message; }
 }
+function showKey(st) {
+  $('keyMsg').textContent = st.apiKey
+    ? `API key saved (ends in …${st.apiKey.ends}). Attendees are downloaded with it.`
+    : 'No API key saved yet. Until there is one, the older attendee sign-in below is used.';
+  $('keyRemove').hidden = !st.apiKey;
+  $('presence').value = st.presence || 'printed';
+  $('presenceMsg').textContent = '';
+}
+$('keyForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const key = $('apiKey').value.trim();
+  if (!key) { $('keyMsg').textContent = 'Paste the API key first.'; return; }
+  working('keyMsg', 'Checking the key with Eventegration…');
+  await busy(ev.currentTarget, async () => {
+    try {
+      const st = await bridge('apikey', pin, { key });
+      $('apiKey').value = ''; showKey(st);
+      const roles = st.checked ?? [];
+      $('keyMsg').textContent += roles.length
+        ? ` It can read: ${roles.map((r) => `${roleLabel(r.role)} (${PRESENCE_LABEL[r.presence] ?? r.presence})`).join(', ')}. Now press Refresh attendee list under Roles.`
+        : ' It gives access to no role yet: ask the organiser to add the roles.';
+    } catch (e) { $('keyMsg').textContent = e.message; }
+  });
+});
+$('keyRemove').addEventListener('click', async () => {
+  if (!(await ask('Remove the Attendees API key? Refreshing the attendee list will then use the older attendee sign-in.'))) return;
+  await busy($('keyRemove'), async () => { try { showKey(await bridge('apikey', pin, { key: '' })); } catch (e) { $('keyMsg').textContent = e.message; } });
+});
+$('presenceForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  working('presenceMsg', 'Saving…');
+  await busy(ev.currentTarget, async () => {
+    try { showKey(await bridge('presence', pin, { presence: $('presence').value })); $('presenceMsg').textContent = 'Saved. Press Refresh attendee list under Roles to apply it.'; }
+    catch (e) { $('presenceMsg').textContent = e.message; }
+  });
+});
 function showAccount(st) {
   const a = st.account;
   $('accountMsg').textContent = st.connected

@@ -34,11 +34,7 @@
       <p id="message" class="message">Connecting…</p>
     </div>
 
-    <div class="stats">
-      <div class="stat"><b id="statEligible">–</b><span>can still win</span></div>
-      <div class="stat"><b id="statWinners">–</b><span>winners so far</span></div>
-      <div class="stat"><b id="statRoles">–</b><span>roles in the draw</span></div>
-    </div>
+    <p class="credit">Developed by Turquoise Technologies</p>
   </main>
 
   <!-- PIN -->
@@ -76,7 +72,7 @@
         <p class="meta" id="syncInfo"></p>
         <div class="row left"><button id="syncBtn">Refresh attendee list</button><span class="note" id="syncMsg"></span></div>
         <div id="roleList" class="list"></div>
-        <p class="meta">Only roles the organiser published to the Eventegration attendee directory appear here. A role that is switched off is never drawn.</p>
+        <p class="meta">Only roles the API key (or the attendee directory) gives access to appear here. A role that is switched off is never drawn; switches are kept when the list is refreshed.</p>
       </section>
 
 
@@ -95,6 +91,31 @@
         </form>
         <p class="note" id="eventMsg"></p>
 
+        <h3>Attendees API key</h3>
+        <p class="meta">The key the organiser sends for the Attendees API. It is kept on the server and never shown again.</p>
+        <p class="note" id="keyMsg"></p>
+        <form class="row left" id="keyForm" autocomplete="off">
+          <input id="apiKey" type="password" placeholder="Paste the API key" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button>Save key</button>
+          <button type="button" class="ghost" id="keyRemove" hidden>Remove key</button>
+        </form>
+
+        <h3>Who can win</h3>
+        <form class="row left" id="presenceForm">
+          <select id="presence">
+            <option value="printed">Badge printed (people who came)</option>
+            <option value="scanned_or_printed">Badge printed or scanned at a gate</option>
+            <option value="scanned">Scanned at a gate</option>
+            <option value="scanned_and_printed">Badge printed and scanned</option>
+            <option value="all">Everyone registered</option>
+          </select>
+          <button>Save</button>
+        </form>
+        <p class="note" id="presenceMsg"></p>
+        <p class="meta">After changing this, press <b>Refresh attendee list</b> under Roles. Refresh again just before you draw: the list grows as badges are printed.</p>
+
+        <details class="legacy">
+        <summary>Older way: sign in with an attendee account instead of an API key</summary>
         <h3>Eventegration sign-in</h3>
         <p class="meta">The attendee list is read with a staff attendee's own Eventegration login. The login is kept on the server, never on this tablet.</p>
         <p class="note" id="accountMsg"></p>
@@ -116,6 +137,7 @@
           <p class="err" id="eeErr"></p>
         </div>
         <div class="row left"><button class="ghost" id="disconnectBtn" hidden>Sign out of Eventegration</button></div>
+        </details>
       </section>
 
       <section data-panel="settings" hidden>

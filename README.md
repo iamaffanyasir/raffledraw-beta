@@ -29,12 +29,15 @@ A 3D raffle draw for events. A TV on the wall shows a glass box full of folded t
 `config.js` holds the project URL and the **publishable** key. Never put the secret (service-role) key in this project.
 
 ### 2. Eventegration
-- The organiser must switch on the app API for the event, and must **publish to the attendee directory** every role that should be in the draw. A role that isn't published never shows up. Publishing a role also shows it in the attendee app's directory.
-- You need a staff attendee login (email code or password) for the event. Crew, staff and organiser roles cannot sign in, so use an attendee role, such as an exhibitor or delegate registration.
+- **Attendees API (recommended).** Ask the organiser for an **API key** for the event, with:
+  - the roles that should be in the draw;
+  - presence **printed** (only people whose badge was printed, that is, who came) or **all** (then you choose on the tablet);
+  - the fields id, full name, designation, company and country. Not email or mobile: the raffle stores no contact details.
+- **Older way, without a key.** The organiser publishes each role to the attendee directory, and a staff attendee signs in with an email code or password. Crew, staff and organiser roles cannot sign in. This way cannot tell who came, so everyone registered is in the draw.
 
 ### 3. Tablet staff menu (hold the RHIC logo 7 seconds, then the PIN)
-1. **Eventegration** tab: enter the event ID, then **Save & check**. Sign in with the staff attendee's email, then the code or password.
-2. **Roles** tab: **Refresh attendee list**, then switch each role on or off.
+1. **Eventegration** tab: enter the event ID, then **Save & check**. Paste the API key and **Save key**. Under **Who can win**, keep **Badge printed** (or pick another) and **Save**.
+2. **Roles** tab: **Refresh attendee list**, then switch each role on or off. Each role shows who it includes, for example "badge printed only". Refresh again just before the draw: people join the list as their badges are printed. Role switches are kept across refreshes.
 3. **Winners** tab: the list of winners, **Export CSV**, and **Clear winners** to start over.
 4. **Settings** tab: change the PIN, how long the TV shows each result, and how the winner's name is shown.
 
