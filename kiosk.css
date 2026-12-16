@@ -76,6 +76,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 @keyframes busy { 0%,100% { box-shadow: 0 0 0 0 rgba(35,173,158,.5), 0 20px 60px rgba(34,126,194,.35); } 50% { box-shadow: 0 0 0 14px rgba(35,173,158,0), 0 20px 80px rgba(35,173,158,.5); } }
 .message { margin: 0; max-width: 34em; font-family: var(--display); font-weight: 700; font-stretch: 105%; font-size: clamp(17px, 2.6vh, 26px); color: #fff; min-height: 1.4em; }
 .message.err { color: #f3b9ab; }
+.message.done { color: var(--teal-300); }
 
 /* stat tiles, after the website's numbers row: big figure, small label, cut corner */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(720px, 100%); }
@@ -196,8 +197,25 @@ table.winners td:last-child { text-align: right; white-space: nowrap; }
   #drawBtn { width: min(60dvh, 40vw); font-size: clamp(28px, 8dvh, 52px); }
 }
 
-/* ---------- credit line under the stats ---------- */
-.credit { margin: 0; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.42); font-family: var(--display); font-weight: 600; font-stretch: 105%; }
+/* ---------- credit line at the bottom ---------- */
+.credit { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.5); font-family: var(--display); font-weight: 600; font-stretch: 105%; }
+.credit img { display: block; height: 26px; width: auto; background: #fff; border-radius: 999px; padding: 3px 9px; }
+
+/* ---------- winners so far, under the heading ---------- */
+.winners { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; margin-top: 14px; max-width: 92vw; }
+.winners:empty { display: none; }
+.winners .w { display: flex; flex-direction: column; align-items: center; padding: 8px 16px 9px; border-radius: 12px; background: rgba(8,26,43,.55); border: 1px solid rgba(126,217,205,.35); }
+.winners .w span { font-family: var(--display); font-weight: 600; font-stretch: 110%; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--teal-300); }
+.winners .w b { font-family: var(--display); font-weight: 800; font-stretch: 108%; font-size: clamp(14px, 2.2vh, 20px); color: #fff; text-transform: uppercase; line-height: 1.15; margin-top: 2px; }
+.winners .w i { font-style: normal; font-size: 12px; color: rgba(255,255,255,.7); margin-top: 1px; }
+
+/* ---------- the winner's badge dialog ---------- */
+#badgeBox { z-index: 35; }
+.badge-view { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.badge-view .eyebrow { color: var(--teal-300); }
+#badgeCanvas { width: min(86vw, 68dvh, 560px); height: auto; aspect-ratio: 1; filter: drop-shadow(0 24px 50px rgba(0,0,0,.5)); animation: badge-in .7s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes badge-in { from { opacity: 0; transform: scale(.85) rotate(-3deg); } to { opacity: 1; transform: none; } }
+#badgeClose { font-family: var(--display); font-weight: 600; font-size: 15px; padding: 13px 34px; border-radius: 999px; border: 0; background: var(--teal-500); color: var(--navy-900); cursor: pointer; }
 
 /* ---------- staff menu: presence per role, the older sign-in folded away ---------- */
 .role .presence { display: block; font-family: var(--body, Inter, sans-serif); font-weight: 500; font-stretch: 100%; font-size: 12px; color: var(--teal-700); margin-top: 2px; }

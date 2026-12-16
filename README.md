@@ -19,7 +19,7 @@ A 3D raffle draw for events. A TV on the wall shows a glass box full of folded t
 ## Setup (once)
 
 ### 1. Supabase
-1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql) and [`supabase/migrations/0003_reset_fix.sql`](supabase/migrations/0003_reset_fix.sql), in that order.
+1. In the Supabase dashboard, open **SQL Editor**, paste [`supabase/migrations/0001_raffle.sql`](supabase/migrations/0001_raffle.sql) and run it. Then do the same with [`supabase/migrations/0002_badges.sql`](supabase/migrations/0002_badges.sql) and [`supabase/migrations/0003_reset_fix.sql`](supabase/migrations/0003_reset_fix.sql) and [`supabase/migrations/0004_draw_limit.sql`](supabase/migrations/0004_draw_limit.sql), in that order. 0004 adds **Number of draws** (staff menu → Settings, default 2): once that many winners are drawn, DRAW stays locked until **Clear winners**. Redraws for absent winners do not count.
 2. In **Authentication → Users → Add user**, create one device account with the email `<username>@raffle.local`, for example `rhic@raffle.local`, and a strong password. Tick **Auto confirm**. The TV and tablet then sign in with just the username (`rhic`) and the password. The domain is `loginDomain` in `config.js`; typing a full email also works.
 3. In **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
 4. Deploy the Edge Function with **JWT verification off**:

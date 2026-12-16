@@ -27,6 +27,7 @@
     <div class="titles">
       <div class="sub" id="eventSub"></div>
       <h1 id="eventTitle"></h1>
+      <div id="winners" class="winners"></div>
     </div>
 
     <div class="stage">
@@ -34,7 +35,7 @@
       <p id="message" class="message">Connecting…</p>
     </div>
 
-    <p class="credit">Developed by Turquoise Technologies</p>
+    <p class="credit">Developed by <img src="assets/brand/turquoise-logo.png" alt="Turquoise Technologies"></p>
   </main>
 
   <!-- PIN -->
@@ -52,6 +53,15 @@
     <div class="sheet small">
       <p id="askText"></p>
       <div class="row"><button type="button" class="ghost" id="askNo">Cancel</button><button type="button" id="askYes">Yes</button></div>
+    </div>
+  </div>
+
+  <!-- The winner's badge, the same one the TV shows -->
+  <div id="badgeBox" class="modal hidden">
+    <div class="badge-view">
+      <p class="eyebrow">Lucky winner</p>
+      <canvas id="badgeCanvas" width="1200" height="1200"></canvas>
+      <button type="button" id="badgeClose">Close</button>
     </div>
   </div>
 
@@ -142,6 +152,7 @@
 
       <section data-panel="settings" hidden>
         <form id="settingsForm" class="grid">
+          <label>Number of draws (winners) <input id="maxDraws" type="number" min="1" max="500"></label>
           <label>Show the result on the TV for <input id="revealSec" type="number" min="3" max="120"> seconds</label>
           <label>Winner's name on the TV
             <select id="nameStyle"><option value="full">Full name</option><option value="short">First name + initial</option></select>

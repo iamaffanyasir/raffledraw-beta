@@ -2,6 +2,7 @@
 // manages roles, winners, the Eventegration sign-in and display settings.
 import { EVENT } from './event.js';
 import { sb, rpc, bridge, watch, signedIn, winnerName, roleLabel, roleColor, esc, errMsg, keepAwake } from './backend.js';
+import { drawBadge } from './badge.js';
 
 const $ = (id) => document.getElementById(id);
 const SPIN = '<span class="spinner"></span>';
@@ -32,9 +33,12 @@ function say(text, err = false, ms = 0) {
 
 function render() {
   const btn = $('drawBtn'), label = $('drawLabel');
+  const allDone = stats && stats.max_draws != null
+    ? `All ${stats.max_draws} draw${stats.max_draws === 1 ? ' is' : 's are'} done. Thank you!` : '';
   let block = '';
   if (!stats) block = 'Connecting…';
   else if (stats.busy || drawing) block = 'busy';
+  else if (allDone && stats.winners >= stats.max_draws) block = allDone;
   else if (!stats.screen_online) block = 'The TV screen is not connected.';
   else if (!stats.eligible) block = stats.attendees ? 'Nobody left to draw. Switch on more roles in the staff menu.' : 'No attendees yet. Open the staff menu → Roles → Refresh attendee list.';
 
@@ -46,7 +50,7 @@ function render() {
   if (block === 'busy') { m.textContent = 'Look at the screen!'; m.className = 'message'; }
   else if (!stats && !message.err) { m.innerHTML = `${SPIN}Connecting…`; m.className = 'message'; }
   else if (message.text) { m.textContent = message.text; m.className = `message${message.err ? ' err' : ''}`; }
-  else { m.textContent = block || 'Ready. Press DRAW.'; m.className = `message${block ? ' err' : ''}`; }
+  else { m.textContent = block || 'Ready. Press DRAW.'; m.className = `message${block === allDone ? ' done' : block ? ' err' : ''}`; }
 
   $('screenText').textContent = !stats ? 'Connecting…' : stats.screen_online ? 'TV connected' : 'TV not connected';
   $('screenPill').className = `pill ${!stats ? '' : stats.screen_online ? 'ok' : 'bad'}`;
@@ -60,6 +64,7 @@ async function refresh() {
   try {
     stats = await rpc('raffle_stats');
     if (message.text === 'Connecting…') message = { text: '', err: false };
+    await loadWall();
   } catch (e) {
     if (!stats) message = { text: errMsg(e), err: true };
   } finally {
@@ -69,11 +74,48 @@ async function refresh() {
   }
 }
 
+// ------------------------------------------------------------------ winners under the heading, and the badge
+// Only winners whose reveal is over (status done) are listed, the same as on the TV.
+let wallKey = '';
+async function loadWall() {
+  const { data, error } = await sb.from('raffle_draws').select('*').eq('status', 'done').order('draw_no');
+  if (error) return;
+  const key = data.map((d) => d.id).join(',');
+  if (key === wallKey) return;
+  wallKey = key;
+  const st = settings ?? { name_style: 'full', show_company: true };
+  $('winners').innerHTML = data.map((d, i) => `<div class="w"><span>Winner ${i + 1}</span><b>${esc(winnerName(d, st.name_style))}</b>${
+    st.show_company && d.winner_company ? `<i>${esc(d.winner_company)}</i>` : ''}</div>`).join('');
+  // a draw whose badge is still waiting is shown as soon as the TV is done with it
+  const ready = data.find((d) => d.id === pendingBadge?.id);
+  if (ready) showBadge(ready);
+}
+
+// The TV's animation takes about 11 s before the badge unfolds; the tablet shows the same badge
+// then, so it does not give the result away early. If the TV finishes first, it is shown at once.
+const REVEAL_AFTER_MS = 11000;
+let pendingBadge = null, badgeTimer;
+function waitBadge(d) {
+  pendingBadge = d; clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(() => showBadge(d), REVEAL_AFTER_MS);
+}
+async function showBadge(d) {
+  if (pendingBadge?.id !== d.id) return;
+  pendingBadge = null; clearTimeout(badgeTimer);
+  const st = await readSettings().catch(() => settings ?? { name_style: 'full', show_company: true });
+  await Promise.all(['800 60px Archivo', '600 30px Archivo', '400 40px Inter', '600 40px Inter'].map((f) => document.fonts.load(f).catch(() => {})));
+  drawBadge($('badgeCanvas'), d, st);
+  const c = $('badgeCanvas'); c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+  $('badgeBox').classList.remove('hidden');
+}
+$('badgeClose').addEventListener('click', () => $('badgeBox').classList.add('hidden'));
+$('badgeBox').addEventListener('click', (ev) => { if (ev.target === $('badgeBox')) $('badgeBox').classList.add('hidden'); });
+
 $('drawBtn').addEventListener('click', async () => {
   if (drawing) return;
   drawing = true; say('');
   try {
-    await rpc('raffle_draw');
+    waitBadge(await rpc('raffle_draw'));
   } catch (e) {
     say(e.message, true, 6000);
   } finally {
@@ -231,7 +273,7 @@ $('winnerBody').addEventListener('click', async (ev) => {
   if (!d || !(await ask(`Mark ${winnerName(d, 'full')} as not here and draw someone else on the TV?`))) return;
   working('winnersMsg', 'Drawing again…');
   await busy(b, async () => {
-    try { await rpc('raffle_redraw', { p_draw_id: d.id }); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
+    try { waitBadge(await rpc('raffle_redraw', { p_draw_id: d.id })); $('winnersMsg').textContent = 'A new winner is on the TV.'; }
     catch (e) { $('winnersMsg').textContent = e.message; }
     await loadWinners(); refresh();
   });
@@ -374,14 +416,14 @@ $('disconnectBtn').addEventListener('click', async () => {
 async function loadSettingsTab() {
   try {
     const s = await readSettings();
-    $('revealSec').value = s.reveal_seconds; $('nameStyle').value = s.name_style; $('showCompany').checked = s.show_company; $('newPin').value = '';
+    $('maxDraws').value = s.max_draws ?? 2; $('revealSec').value = s.reveal_seconds; $('nameStyle').value = s.name_style; $('showCompany').checked = s.show_company; $('newPin').value = '';
   } catch (e) { $('settingsMsg').textContent = e.message; }
 }
 $('settingsForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const newPin = $('newPin').value.trim();
   await busy(ev.currentTarget, async () => { try {
-    await rpc('raffle_set_settings', { p_pin: pin, p: { reveal_seconds: Number($('revealSec').value), name_style: $('nameStyle').value, show_company: $('showCompany').checked, ...(newPin ? { new_pin: newPin } : {}) } });
+    await rpc('raffle_set_settings', { p_pin: pin, p: { max_draws: Number($('maxDraws').value) || 2, reveal_seconds: Number($('revealSec').value), name_style: $('nameStyle').value, show_company: $('showCompany').checked, ...(newPin ? { new_pin: newPin } : {}) } });
     if (newPin) pin = newPin;
     $('settingsMsg').textContent = 'Saved.'; $('newPin').value = '';
   } catch (e) { $('settingsMsg').textContent = e.message; } });
@@ -401,5 +443,6 @@ watch(['raffle_draws', 'raffle_roles'], (table) => {
   clearTimeout(debounce);
   debounce = setTimeout(() => { refresh(); if (staffOpen() && ((table === 'raffle_roles' && tab === 'roles') || (table === 'raffle_draws' && tab === 'winners'))) loadTab(); }, 150);
 }, setLink);
+await readSettings().catch(() => {});   // name style and company, for the winners under the heading
 refresh();
 setInterval(refresh, 3000);
