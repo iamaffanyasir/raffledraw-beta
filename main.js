@@ -316,7 +316,10 @@ function quadGeo(x0, y0, back, foldsDown) {
   }
   return geo;
 }
-const innerMat = new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.8, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: badgeTex, emissiveIntensity: 0 });
+// The printed side: lit like paper while it unfolds, then shown in its own colours, bright and crisp
+// (not dimmed by the scene light, the fog or the film tone mapping), exactly like the badge on the tablet.
+const innerMat = new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.8, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: badgeTex, emissiveIntensity: 0, toneMapped: false, fog: false });
+function slipBright(p) { innerMat.color.setScalar(1 - p); innerMat.emissiveIntensity = p; }
 const outerMat = new THREE.MeshStandardMaterial({ map: outerTex, roughness: 0.75, alphaTest: 0.5 });
 const quad = (x0, y0, foldsDown = false) => [new THREE.Mesh(quadGeo(x0, y0, false), innerMat), new THREE.Mesh(quadGeo(x0, y0, true, foldsDown), outerMat)];
 const hero = new THREE.Group();
@@ -528,7 +531,7 @@ async function startDraw(d) {
   hiddenIdx = best;
   const tk = tickets[best];
   hero.position.copy(tk.pos); hero.quaternion.copy(tk.quat); hero.scale.setScalar(S0);
-  setFold(1, 1); outerMat.color.copy(tk.color); innerMat.emissiveIntensity = 0; hero.visible = true;
+  setFold(1, 1); outerMat.color.copy(tk.color); slipBright(0); hero.visible = true;
   sfx.rumbleStop(); sfx.levitate(3.6);
   tween(1.2, (e) => { mix = 1 - e; jarLight.intensity = 4 * (1 - e); });
   trail = true;
@@ -562,8 +565,8 @@ async function startDraw(d) {
   // 5. unfold in two steps: the top flap down, then the side flap out
   rays.position.copy(fin.pos).addScaledVector(fin.dir, 1.2); rays.quaternion.copy(fin.quat);
   const fx = (p) => {
-    innerMat.emissiveIntensity = 0.08 * p;
-    bloom.strength = lerp(0.5, 0.18, p);
+    slipBright(p);
+    bloom.strength = lerp(0.5, 0.06, p);
     raysMesh.material.opacity = 0.35 * p;
     glow.material.opacity = 0.9 - 0.5 * p;
   };
@@ -591,7 +594,7 @@ async function nextDraw() {
   setUI('busy'); floatBase = null; sfx.whoosh(1.2);
   const p0 = hero.position.clone(), away = p0.clone().add(V(0, 2.8, -1.5));
   const rays0 = raysMesh.material.opacity;
-  tween(0.7, (e) => { raysMesh.material.opacity = rays0 * (1 - e); glow.material.opacity = 0.4 * (1 - e); heroLight.intensity = 0.3 * (1 - e); bloom.strength = lerp(0.18, 0.5, e); });
+  tween(0.7, (e) => { raysMesh.material.opacity = rays0 * (1 - e); glow.material.opacity = 0.4 * (1 - e); heroLight.intensity = 0.3 * (1 - e); bloom.strength = lerp(0.06, 0.5, e); });
   tween(0.9, (e) => {
     hero.position.lerpVectors(p0, away, e); hero.scale.setScalar(lerp(1, 0.25, e));
     setFold(e, e);
