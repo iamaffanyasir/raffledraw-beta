@@ -29,7 +29,7 @@ A 3D raffle draw for events. A TV on the wall shows a glass box full of folded t
 `config.js` holds the project URL and the **publishable** key. Never put the secret (service-role) key in this project.
 
 ### 2. Eventegration
-- **Attendees API (recommended).** Ask the organiser for an **API key** for the event, with:
+- **Attendees API (recommended).** Ask the organiser for an **API key** for the event (scope `registrations:read` only). Put it in Supabase under **Edge Functions → Secrets** as `EVENTEGRATION_API_KEY`, so nothing has to be pasted on the tablet (pasting it in the tablet's Eventegration tab also works, and wins over the secret). Never put it in `config.js` or the code: the pages are public. The key needs:
   - the roles that should be in the draw;
   - presence **printed** (only people whose badge was printed, that is, who came) or **all** (then you choose on the tablet);
   - the fields id, full name, designation, company and country. Not email or mobile: the raffle stores no contact details.

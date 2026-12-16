@@ -3,9 +3,11 @@
 // The Eventegration API answers no browser (no CORS), and its keys must stay on a server.
 // So the tablet asks this function, and this function downloads attendees into
 // raffle_attendees and raffle_roles, in one of two ways:
-//   - Attendees API (preferred): the organiser's API key, kept in raffle_secrets, which no
-//     browser can read. Reads each role the key allows, filtered by presence, so the draw can
-//     hold only people whose badge was printed (who actually came).
+//   - Attendees API (preferred): the organiser's API key, set once as the Edge Function secret
+//     EVENTEGRATION_API_KEY (Supabase dashboard > Edge Functions > Secrets), or saved from the
+//     tablet into raffle_secrets. No browser can read either. Reads each role the key
+//     allows, filtered by presence, so the draw can hold only people whose badge was printed
+//     (who actually came).
 //   - Attendee directory (older): a staff attendee's session token, from an email-code or
 //     password sign-in, used when no API key is saved.
 //
@@ -125,13 +127,21 @@ async function wishedPresence(): Promise<Presence> {
   return (PRESENCE as readonly string[]).includes(p ?? '') ? p as Presence : DEFAULT_PRESENCE;
 }
 
+/** The API key: one saved from the tablet wins; otherwise the Edge Function secret. */
+async function apiKey(): Promise<{ key: string; from: 'tablet' | 'server' } | null> {
+  const saved = await secret('ee_api_key');
+  if (saved) return { key: saved, from: 'tablet' };
+  const env = (Deno.env.get('EVENTEGRATION_API_KEY') ?? '').trim();
+  return env ? { key: env, from: 'server' } : null;
+}
+
 async function status() {
   const { data: s } = await db.from('raffle_settings').select('event_id,last_sync_at,last_sync_count').eq('id', 1).single();
-  const key = await secret('ee_api_key'), lastApi = await secret('ee_api_roles');
+  const k = await apiKey(), lastApi = await secret('ee_api_roles');
   return {
     eventId: s?.event_id ?? null, connected: !!(await secret('ee_token')), account: await account(),
     lastSyncAt: s?.last_sync_at, lastSyncCount: s?.last_sync_count,
-    apiKey: key ? { ends: key.slice(-4) } : null, presence: await wishedPresence(),
+    apiKey: k ? { ends: k.key.slice(-4), from: k.from } : null, presence: await wishedPresence(),
     apiRoles: lastApi ? JSON.parse(lastApi) : null,   // from the last API download: role, presence used, count
   };
 }
@@ -231,9 +241,9 @@ async function signedIn(r: any, email: string) {
 
 async function sync() {
   const started = new Date().toISOString();
-  const key = await secret('ee_api_key');
-  if (key) {
-    const d = await downloadWithKey(key, started);
+  const k = await apiKey();
+  if (k) {
+    const d = await downloadWithKey(k.key, started);
     return store([...d.byKey.values()], d.roleOrder, started, { source: 'api', presence: d.wish, roles: d.summary, skipped: d.skipped });
   }
   const token = await secret('ee_token');

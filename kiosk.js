@@ -273,9 +273,9 @@ async function loadEvent() {
 }
 function showKey(st) {
   $('keyMsg').textContent = st.apiKey
-    ? `API key saved (ends in …${st.apiKey.ends}). Attendees are downloaded with it.`
+    ? (st.apiKey.from === 'server' ? `API key set on the server (ends in …${st.apiKey.ends}). Attendees are downloaded with it; nothing to paste here.` : `API key saved from this tablet (ends in …${st.apiKey.ends}). Attendees are downloaded with it.`)
     : 'No API key saved yet. Until there is one, the older attendee sign-in below is used.';
-  $('keyRemove').hidden = !st.apiKey;
+  $('keyRemove').hidden = st.apiKey?.from !== 'tablet';
   $('presence').value = st.presence || 'printed';
   $('presenceMsg').textContent = '';
 }
