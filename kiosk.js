@@ -221,24 +221,44 @@ const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', t
 // ---------- roles
 const PRESENCE_LABEL = { all: 'everyone registered', scanned_or_printed: 'badge printed or scanned', scanned: 'scanned at a gate',
   printed: 'badge printed only', scanned_and_printed: 'badge printed and scanned' };
-let apiRoles = null;   // from the last API download: [{ role, presence, count }]
+let apiRoles = null;   // from the last API download: [{ role, kind, presence, count }]
+let workshopsOn = true;  // include the 17 December workshops (Edge Function setting)
 async function loadRoles() {
   if (!$('roleList').children.length) $('roleList').innerHTML = `<div class="loading-line">${SPIN}Loading roles…</div>`;
-  bridge('status', pin).then((st) => { const was = JSON.stringify(apiRoles); apiRoles = st.apiKey ? st.apiRoles : null; if (JSON.stringify(apiRoles) !== was && tab === 'roles') loadRoles(); }).catch(() => {});
+  bridge('status', pin).then((st) => {
+    const was = JSON.stringify([apiRoles, workshopsOn]);
+    apiRoles = st.apiKey ? st.apiRoles : null; workshopsOn = st.workshops !== false;
+    if (JSON.stringify([apiRoles, workshopsOn]) !== was && tab === 'roles') loadRoles();
+  }).catch(() => {});
   try {
     const [{ data: roles, error }, s] = await Promise.all([sb.from('raffle_roles').select('*').order('sort'), readSettings()]);
     if (error) throw error;
     $('syncInfo').textContent = `Attendee list last refreshed: ${when(s.last_sync_at)}${s.last_sync_count != null ? ` · ${s.last_sync_count.toLocaleString()} people` : ''}`;
-    const pres = (role) => { const r = apiRoles?.find((x) => x.role === role); return r ? `<span class="presence">${esc(PRESENCE_LABEL[r.presence] ?? r.presence)}</span>` : ''; };
-    $('roleList').innerHTML = roles.length ? roles.map((r) => `
+    const pres = (role) => { const r = apiRoles?.find((x) => x.role === role); return r ? `<span class="presence">${esc(PRESENCE_LABEL[r.presence] ?? r.presence)}${r.kind === 'role' || !r.kind ? ', payment confirmed' : ''}</span>` : ''; };
+    const row = (r) => `
       <div class="role">
         <label class="switch"><input type="checkbox" data-role="${esc(r.role)}" ${r.enabled ? 'checked' : ''}><span></span></label>
-        <div class="name">${esc(roleLabel(r.role))}${pres(r.role)}</div>
+        <div class="name">${esc(r.label || roleLabel(r.role))}${r.kind === 'workshop' ? `<span class="presence">payment confirmed, no badge needed · ${esc(r.role)}</span>` : pres(r.role)}</div>
         <div class="count">${r.attendee_count.toLocaleString()} people</div>
-      </div>`).join('') : '<p class="meta">No roles yet. Set the event and sign in to Eventegration, then refresh the attendee list.</p>';
+      </div>`;
+    const conf = roles.filter((r) => r.kind !== 'workshop'), ws = roles.filter((r) => r.kind === 'workshop' && (workshopsOn || r.attendee_count));
+    $('roleList').innerHTML = (conf.length ? `<h3 class="list-head">Conference roles <small>badge printed</small></h3>${conf.map(row).join('')}`
+      : '<p class="meta">No roles yet. Set the event and sign in to Eventegration, then refresh the attendee list.</p>') +
+      `<h3 class="list-head">17 December workshops <small>no badge needed</small></h3>
+      <label class="role master"><span class="switch"><input type="checkbox" id="wsMaster" ${workshopsOn ? 'checked' : ''}><span></span></span>
+        <span class="name">Include workshop attendees<span class="presence">Everyone with a confirmed 17 December workshop registration is in the draw, even without a printed badge. Press Refresh attendee list after changing this.</span></span></label>` +
+      (workshopsOn ? (ws.map(row).join('') || '<p class="meta">No workshops yet: press Refresh attendee list.</p>') : '') +
+      '<p class="meta">Someone in more than one list (for example a physician who also took a workshop) has one entry in the draw. They are recognised by their email, which is turned into a code and never stored.</p>';
   } catch (e) { $('roleList').innerHTML = `<p class="err">${esc(errMsg(e))}</p>`; }
 }
 $('roleList').addEventListener('change', async (ev) => {
+  if (ev.target.id === 'wsMaster') {
+    const box = ev.target; box.disabled = true; working('syncMsg', 'Saving…');
+    try { const st = await bridge('workshops', pin, { on: box.checked }); workshopsOn = st.workshops !== false; $('syncMsg').textContent = 'Saved. Now press Refresh attendee list.'; }
+    catch (e) { box.checked = !box.checked; $('syncMsg').textContent = e.message; }
+    finally { box.disabled = false; loadRoles(); }
+    return;
+  }
   const box = ev.target.closest('input[data-role]');
   if (!box) return;
   box.disabled = true; working('syncMsg', 'Saving…');
@@ -252,13 +272,26 @@ $('syncBtn').addEventListener('click', async () => {
   btn.classList.add('loading'); btn.disabled = true; working('syncMsg', 'Downloading the attendee directory…');
   try {
     const r = await bridge('sync', pin);
-    if (r.source === 'api') apiRoles = r.roles;
-    $('syncMsg').textContent = `Done: ${r.count.toLocaleString()} people in ${r.roles.length} role${r.roles.length === 1 ? '' : 's'}` +
-      (r.source === 'api' ? ` (${PRESENCE_LABEL[r.presence] ?? r.presence}).` : '.') +
+    if (r.source === 'api') { apiRoles = r.summary; workshopsOn = r.workshops !== false; }
+    const nRoles = r.roles.filter((x) => x.kind !== 'workshop').length, nWs = r.roles.length - nRoles;
+    $('syncMsg').textContent = `Done: ${(r.persons ?? r.count).toLocaleString()} people in ${nRoles} role${nRoles === 1 ? '' : 's'}` +
+      (nWs ? ` and ${nWs} workshop${nWs === 1 ? '' : 's'}` : '') +
+      (r.source === 'api' ? ` (roles: ${PRESENCE_LABEL[r.presence] ?? r.presence}, payment confirmed).` : '.') +
+      (r.persons != null && r.persons < r.count ? ` ${(r.count - r.persons).toLocaleString()} appear in more than one list and count once.` : '') +
       (r.skipped?.length ? ` Skipped, no access: ${r.skipped.map(roleLabel).join(', ')}.` : '') +
       (r.missingNames ? ` ${r.missingNames} have no name and will show as role + number.` : '');
   } catch (e) { $('syncMsg').textContent = e.message; }
   finally { btn.classList.remove('loading'); btn.disabled = false; loadRoles(); refresh(); }
+});
+
+$('clearPeopleBtn').addEventListener('click', async () => {
+  if (!(await ask('Delete all attendee data (names, companies, the list of who can win)? Do this after the event, as the organiser asks. The winners list is kept. Refresh attendee list brings the data back.'))) return;
+  working('syncMsg', 'Deleting attendee data…');
+  await busy($('clearPeopleBtn'), async () => {
+    try { await rpc('raffle_clear_attendees', { p_pin: pin }); $('syncMsg').textContent = 'Attendee data deleted.'; }
+    catch (e) { $('syncMsg').textContent = /raffle_clear_attendees|schema cache/i.test(e.message) ? 'The database needs an update: run supabase/migrations/0006_workshops.sql in the Supabase SQL editor.' : e.message; }
+    loadRoles(); refresh();
+  });
 });
 
 // ---------- winners

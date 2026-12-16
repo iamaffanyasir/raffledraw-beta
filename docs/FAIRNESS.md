@@ -7,16 +7,17 @@
 - **There are no pre-chosen winners.** No list of winners exists before the draw. Each winner is picked at the moment a staff member presses **DRAW**, never earlier.
 - **Nobody can choose who wins.** The DRAW button only starts the draw. It cannot name, prefer or block a person. The staff tablet has no way to pick a winner, and neither does the TV.
 - **Everyone in the draw has the same chance.** Each time, one person is picked at random from everyone who can still win. Nobody is weighted up or down.
-- **You can win only once.** Once someone has been drawn, they are left out of every later draw.
+- **One person, one entry. You can win only once.** Someone registered in two ways (for example as a physician and in a workshop) has one entry. Once someone has been drawn, they are left out of every later draw.
 - **Anyone can check it afterwards.** The draw uses a public random number that nobody can know in advance, and the raffle publishes everything needed to redo each draw and get the same winner.
 
 ## Who is in the draw
 
-You are in the draw if all three of these are true:
+The list comes straight from the Eventegration registration system, through its Raffle Draw API, which applies the organiser's rules before sending any name. You are in the draw in either of these two ways:
 
-1. **You attended.** Your badge was printed at the congress. The list of names comes straight from the Eventegration registration system, which records every badge print. People who registered but did not come are not in the draw.
-2. **Your registration category is included.** Before the draw, the organisers choose which registration categories (roles) take part, for example Physician, Speaker or Allied Health & Nursing. Staff and organiser categories are normally left out.
-3. **You have not already been drawn.**
+- **Conference attendee:** your registration is **confirmed** (payment successful, or accepted for organisers), your **badge was printed** at the congress, and your registration category is included. Before the draw, the organisers choose which categories (roles) take part, for example Physician, Speaker or Allied Health & Nursing.
+- **17 December workshop attendee:** your workshop registration is **confirmed**. No printed badge is needed. The organisers can include or leave out each 17 December workshop.
+
+In both cases you must not have been drawn already. Pending, failed, cancelled or rejected registrations are never included, and someone who paid after their badge was printed joins the list at the next refresh.
 
 Nothing else matters: not your name, your company, your country or when you registered.
 
@@ -46,7 +47,7 @@ The staff menu is protected by a PIN, and the TV and tablet must be signed in to
 
 ## Things we want to be open about
 
-- **One entry per registration.** The draw holds one entry per registration. A person registered under two categories, for example as both a Physician and a Speaker, has an entry in each, as long as both categories take part. This is rare. Organisers can avoid it by not entering both categories in the same draw.
+- **How one person is recognised.** A person who appears in more than one list is recognised by their email address, as the organiser's guide recommends. The raffle turns each email into a one-way code and never stores the email itself. Their conference entry is kept over a workshop entry. Two registrations with different email addresses count as two people.
 - **The list is only as complete as the last refresh.** Someone whose badge is printed after the attendee list was last refreshed is not in the draw. Staff refresh the list just before locking it.
 - **Category choices are made by people.** Which categories take part is the organisers' decision. We recommend announcing it before the draw.
 - **A draw that is started again would be visible.** Someone with access to the servers could, in theory, try to make a draw and throw it away. Every draw is saved with its draw number the moment it is made, and the drand rounds used for one locked list must come one after another, so a missing draw number or a gap would show in the audit file. A witness watching the TV also sees every draw.
@@ -80,5 +81,7 @@ For anyone who wants the detail.
 - **If provably fair mode is off**, the database picks with `order by random() limit 1` over everyone who can still win (`_raffle_pick_winner()`).
 - **No direct changes.** The TV and tablet can only read the raffle tables. Every change, including a draw, goes through database functions that enforce the rules above. Row-level security blocks direct writes.
 - **One draw at a time.** A lock means two draws can never run at once, and a new draw cannot start while one is still on screen.
-- **Attendance.** The attendee list is downloaded from the Eventegration Attendees API with the filter `presence=printed`, so it only contains people whose badge was printed.
+- **Attendance and payment.** Conference lists are downloaded from the Eventegration Raffle Draw API with `presence=printed` and `confirmed=true`; workshop lists with `confirmed=true`. The raffle stops if any list does not come back marked `"confirmed": true`.
+- **One entry per person.** Each email becomes an HMAC-SHA-256 code with a secret key kept on the server. Entries with the same code are merged before the list is locked, so the locked list has one key per person.
+- **Data protection.** Only name, designation, company and country are kept, plus the code above. After the event, staff can delete all attendee data from the tablet (Roles → Delete attendee data); the winners list is kept.
 - **The source code** is kept in the project repository and can be reviewed on request.

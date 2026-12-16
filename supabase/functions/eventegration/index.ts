@@ -7,7 +7,10 @@
 //     EVENTEGRATION_API_KEY (Supabase dashboard > Edge Functions > Secrets), or saved from the
 //     tablet into raffle_secrets. No browser can read either. Reads each role the key
 //     allows, filtered by presence, so the draw can hold only people whose badge was printed
-//     (who actually came).
+//     (who actually came), and only confirmed (paid or accepted) registrations. Also reads the
+//     17 December workshops (add-ons): confirmed workshop registrations, no badge needed.
+//     Each person's email becomes a one-way code (HMAC-SHA-256 with a secret salt) so that a
+//     person in two lists counts once; the email itself is never stored.
 //   - Attendee directory (older): a staff attendee's session token, from an email-code or
 //     password sign-in, used when no API key is saved.
 //
@@ -19,7 +22,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const API = 'https://api-reception.eventegration.com/v1';
 const PAGE = 200;      // the attendee directory's maximum page size
-const API_PAGE = 500;  // the Attendees API's maximum page size
+const API_PAGE = 500;  // the Attendees API's maximum page sizec
 
 // Attendees API presence values, and who each one lets in (by the guide's rules).
 const PRESENCE = ['all', 'scanned_or_printed', 'scanned', 'printed', 'scanned_and_printed'] as const;
@@ -44,7 +47,8 @@ function presenceFor(keyP: Presence, wish: Presence): { ask: Presence | null; go
 }
 
 // The API's field names are the event's form labels ("Full Name", "Company", ...), so they are
-// matched loosely. Email, mobile and phone are never asked for: the raffle stores no contact details.
+// matched loosely. Mobile and phone are never asked for. Email is asked for only to recognise the
+// same person in two lists: it is turned into a one-way code at once and never stored.
 const norm = (f: string) => f.toLowerCase().replace(/[^a-z0-9]/g, '');
 const FIELD = {
   name: ['fullname', 'name', 'attendeename', 'participantname', 'delegatename', 'nameonbadge', 'badgename'],
@@ -53,14 +57,38 @@ const FIELD = {
   designation: ['designation', 'jobtitle', 'position', 'title', 'jobdesignation', 'profession', 'speciality', 'specialty'],
   company: ['company', 'companyname', 'organization', 'organisation', 'organizationname', 'organisationname', 'institution', 'hospital', 'employer', 'workplace'],
   country: ['country', 'countryofresidence', 'nationality', 'countryname'],
+  email: ['email', 'emailaddress', 'emailid', 'mail'],
 };
 function pickFields(fields: string[]) {
   const find = (names: string[]) => names.map((n) => fields.find((f) => norm(f) === n)).find(Boolean) ?? null;
   const m = { id: fields.find((f) => norm(f) === 'id') ?? 'id', name: find(FIELD.name), first: find(FIELD.first), last: find(FIELD.last),
-    designation: find(FIELD.designation), company: find(FIELD.company), country: find(FIELD.country) };
-  const ask = [...new Set([m.id, m.name, m.first, m.last, m.designation, m.company, m.country].filter(Boolean) as string[])];
+    designation: find(FIELD.designation), company: find(FIELD.company), country: find(FIELD.country), email: find(FIELD.email) };
+  const ask = [...new Set([m.id, m.name, m.first, m.last, m.designation, m.company, m.country, m.email].filter(Boolean) as string[])];
   return { m, ask };
 }
+
+// The 17 December workshops (RHIC 2026 Raffle Draw API guide, v1.0, 16 Dec 2026). Their attendees
+// are in the draw with a confirmed workshop registration, without a printed badge. The key can read
+// workshops of other days too; those are not downloaded.
+const WORKSHOPS: Record<string, string> = {
+  ws11_infection_surveillance: 'Optimizing Antimicrobial Therapy Through PK/PD Principles',
+  ws15_rehab_sonography: 'Clinical Sonography in Rehabilitation',
+  ws35_oncology_nursing: 'Oncology Haematology Nursing Workshop',
+  ws36_moral_compass: 'Navigating the Moral Compass',
+  ws37_health_communication_ai: 'Strategic Healthcare Communication & AI in the Digital Era',
+  ws38_cgm: 'Continuous Glucose Monitoring (CGM) Workshop',
+  ws39_finance: 'Financial Sustainability in Healthcare',
+  ws40_hyperbaric: 'National Hyperbaric Medicine Centre Workshop',
+  ws42_paed_stewardship: 'Pediatric Antimicrobial Stewardship Workshop',
+  ws43_prompt_midwifery: 'PROMPT Workshop: Midwifery',
+  ws44_pain_medicine: 'Advanced Frontiers in Multidisciplinary Pain Medicine',
+  ws45_patient_experience: 'Culturally Competent Patient Experience Workshop',
+  ws46_genai_quality: 'Prompt to Performance: Generative AI for Quality Improvements',
+  ws47_colorectal_mis: 'Minimally Invasive Approaches to Rectal Lesions',
+  ws52: 'Strengthening Hospital Resilience in Oman',
+  ws53_disaster_management: 'Disaster Management Workshop',
+};
+const WORKSHOP_FIELDS = ['id', 'Full Name', 'Designation', 'Company Name', 'Country', 'Email'];
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -116,6 +144,29 @@ async function api(path: string, init: { method?: string; body?: unknown; token?
   return body;
 }
 
+/** A one-way code for a person: HMAC-SHA-256 of the trimmed, lower-case email, with a secret salt
+ *  kept in raffle_secrets, so the code cannot be checked against a guessed email from outside. */
+async function personKeyer(): Promise<(email: unknown) => Promise<string | null>> {
+  let salt = await secret('person_salt');
+  if (!salt) {
+    salt = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    await setSecret('person_salt', salt);
+  }
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return async (email) => {
+    const e = String(email ?? '').trim().toLowerCase();
+    if (!e.includes('@')) return null;
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(e));
+    return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  };
+}
+
+async function workshopsOn(): Promise<boolean> { return (await secret('ee_workshops')) !== 'off'; }
+async function saveWorkshops(on: unknown) {
+  await setSecret('ee_workshops', on ? 'on' : 'off');
+  return status();
+}
+
 async function account() {
   const raw = await secret('ee_account');
   return raw ? JSON.parse(raw) : null;
@@ -143,6 +194,7 @@ async function status() {
     lastSyncAt: s?.last_sync_at, lastSyncCount: s?.last_sync_count,
     apiKey: k ? { ends: k.key.slice(-4), from: k.from } : null, presence: await wishedPresence(),
     apiRoles: lastApi ? JSON.parse(lastApi) : null,   // from the last API download: role, presence used, count
+    workshops: await workshopsOn(),
   };
 }
 
@@ -185,32 +237,44 @@ async function savePresence(raw: unknown) {
 async function downloadWithKey(key: string, started: string) {
   const { ev, m: md } = await meta(key);
   const wish = await wishedPresence();
-  const byKey = new Map<string, any>(), roleOrder: string[] = [], summary: any[] = [], skipped: string[] = [];
+  const byKey = new Map<string, any>(), roleOrder: ListInfo[] = [], summary: any[] = [], skipped: string[] = [];
+  const keyOf = await personKeyer();
+  // Some people typed their email into the name or job box: such a value is dropped, never shown.
+  const clean = (v: unknown) => { const t = v == null ? '' : String(v).trim(); return t && !/\S+@\S+\.\S+/.test(t) ? t : null; };
+  const row = async (list: string, a: any, m: any) => {
+    const name = (m.name && a[m.name]) || [m.first && a[m.first], m.last && a[m.last]].filter(Boolean).join(' ') || null;
+    return {
+      role: list, attendee_id: String(a?.[m.id] ?? a?.id), name: clean(name),
+      designation: m.designation ? clean(a[m.designation]) : null, company: m.company ? clean(a[m.company]) : null,
+      country: m.country ? clean(a[m.country]) : null, person_key: m.email ? await keyOf(a[m.email]) : null,
+      active: true, synced_at: started,
+    };
+  };
+  // The guide: every list must come back with "confirmed": true, or stop and ask the organiser.
+  const mustBeConfirmed = (res: any, what: string) => {
+    if (res?.confirmed !== true) throw new Fail(409, `Eventegration did not confirm that ${what} holds only confirmed registrations. Stopped; ask the organiser.`, 'not-confirmed');
+  };
   for (const r of md.roles ?? []) {
     if (!r?.role || r.available === false) continue;
     const keyP: Presence = (PRESENCE as readonly string[]).includes(r.presence) ? r.presence : 'all';
     const { ask: presence, got } = presenceFor(keyP, wish);
     const { m, ask } = pickFields(Array.isArray(r.fields) ? r.fields : []);
-    roleOrder.push(r.role);
+    roleOrder.push({ role: r.role, kind: 'role', label: null });
     let cursor: string | null = null, count = 0, applied: string = got;
     try {
       for (let page = 0; page < 2000; page++) {
-        const q = new URLSearchParams({ limit: String(API_PAGE), fields: ask.join(',') });
+        const q = new URLSearchParams({ limit: String(API_PAGE), fields: ask.join(','), confirmed: 'true' });
         if (presence) q.set('presence', presence);
         if (cursor) q.set('cursor', cursor);
         const res = await keyApi(`/events/${encodeURIComponent(ev)}/registrations/${encodeURIComponent(r.role)}?${q}`, key);
         if (res?.presence) applied = res.presence;
+        mustBeConfirmed(res, `role ${r.role}`);
         for (const a of res?.data ?? []) {
           const id = a?.[m.id] ?? a?.id;
           if (id == null || id === '') continue;
-          const name = (m.name && a[m.name]) || [m.first && a[m.first], m.last && a[m.last]].filter(Boolean).join(' ') || null;
           const k = `${r.role}\u0000${id}`;
           if (!byKey.has(k)) count++;
-          byKey.set(k, {
-            role: r.role, attendee_id: String(id), name: name ? String(name).trim() : null,
-            designation: m.designation ? (a[m.designation] ?? null) : null, company: m.company ? (a[m.company] ?? null) : null,
-            country: m.country ? (a[m.country] ?? null) : null, active: true, synced_at: started,
-          });
+          byKey.set(k, await row(r.role, a, m));
         }
         cursor = res?.next_cursor ?? null;
         if (!cursor) break;
@@ -220,11 +284,42 @@ async function downloadWithKey(key: string, started: string) {
       if (e instanceof Fail && (e.status === 403 || e.status === 404)) { skipped.push(r.role); roleOrder.pop(); continue; }
       throw e;
     }
-    summary.push({ role: r.role, presence: applied, count, fields: { name: !!(m.name || m.first), designation: !!m.designation, company: !!m.company, country: !!m.country } });
+    summary.push({ role: r.role, kind: 'role', presence: applied, count, fields: { name: !!(m.name || m.first), designation: !!m.designation, company: !!m.company, country: !!m.country } });
+  }
+
+  // 17 December workshops: confirmed registrations, no badge needed. Only those this key may read.
+  const workshops = await workshopsOn();
+  if (workshops) {
+    const { m, ask } = pickFields(WORKSHOP_FIELDS);
+    for (const code of (md.addons ?? []).filter((c: unknown) => typeof c === 'string' && WORKSHOPS[c as string])) {
+      let cursor: string | null = null, count = 0;
+      try {
+        for (let page = 0; page < 2000; page++) {
+          const q = new URLSearchParams({ limit: String(API_PAGE), fields: ask.join(','), confirmed: 'true' });
+          if (cursor) q.set('cursor', cursor);
+          const res = await keyApi(`/events/${encodeURIComponent(ev)}/addons/${encodeURIComponent(code)}/registrations?${q}`, key);
+          mustBeConfirmed(res, `workshop ${code}`);
+          for (const a of res?.data ?? []) {
+            const id = a?.id;
+            if (id == null || id === '') continue;
+            const k = `${code}\u0000${id}`;
+            if (!byKey.has(k)) count++;
+            byKey.set(k, await row(code, a, m));
+          }
+          cursor = res?.next_cursor ?? null;
+          if (!cursor) break;
+        }
+      } catch (e) {
+        if (e instanceof Fail && (e.status === 403 || e.status === 404)) { skipped.push(code); continue; }
+        throw e;
+      }
+      roleOrder.push({ role: code, kind: 'workshop', label: WORKSHOPS[code] });
+      summary.push({ role: code, kind: 'workshop', label: WORKSHOPS[code], presence: 'confirmed', count });
+    }
   }
   if (!roleOrder.length) throw new Fail(409, 'The API key gives access to no role of this event. Ask the organiser which roles it includes.', 'no-roles');
   await setSecret('ee_api_roles', JSON.stringify(summary));
-  return { byKey, roleOrder, summary, skipped, wish };
+  return { byKey, roleOrder, summary, skipped, wish, workshops };
 }
 
 async function event() {
@@ -244,7 +339,7 @@ async function sync() {
   const k = await apiKey();
   if (k) {
     const d = await downloadWithKey(k.key, started);
-    return store([...d.byKey.values()], d.roleOrder, started, { source: 'api', presence: d.wish, roles: d.summary, skipped: d.skipped });
+    return store([...d.byKey.values()], d.roleOrder, started, { source: 'api', presence: d.wish, summary: d.summary, skipped: d.skipped, workshops: d.workshops });
   }
   const token = await secret('ee_token');
   if (!token) throw new Fail(400, 'Save the Attendees API key first (or sign in to Eventegration).', 'no-token');
@@ -253,7 +348,7 @@ async function sync() {
   // Keyed by role + id: the directory can list the same person twice (on two pages, or twice
   // on one), and one upsert must not touch the same row twice.
   const byKey = new Map<string, any>();
-  const roleOrder: string[] = [];
+  const roleOrder: ListInfo[] = [];
   let offset = 0, published = true;
   for (let page = 0; page < 1000; page++) {
     let r: any;
@@ -269,7 +364,7 @@ async function sync() {
     published = r.directoryPublished !== false;
     for (const a of r.attendees ?? []) {
       if (!a?.role || a.id == null) continue;
-      if (!roleOrder.includes(a.role)) roleOrder.push(a.role);
+      if (!roleOrder.some((x) => x.role === a.role)) roleOrder.push({ role: a.role, kind: 'role', label: null });
       const key = `${a.role}\u0000${a.id}`;
       const prev = byKey.get(key);
       byKey.set(key, {
@@ -295,7 +390,8 @@ async function sync() {
 }
 
 /** Save a download: upsert the people, retire anyone not in it, refresh the role counts. */
-async function store(people: any[], roleOrder: string[], started: string, extra: Record<string, unknown>) {
+type ListInfo = { role: string; kind: 'role' | 'workshop'; label: string | null };
+async function store(people: any[], roleOrder: ListInfo[], started: string, extra: Record<string, unknown>) {
 
   for (let i = 0; i < people.length; i += 1000) {
     const { error } = await db.from('raffle_attendees').upsert(people.slice(i, i + 1000), { onConflict: 'role,attendee_id' });
@@ -309,11 +405,14 @@ async function store(people: any[], roleOrder: string[], started: string, extra:
   await db.from('raffle_roles').update({ attendee_count: 0 }).neq('role', '');
   // Only these columns: a role's on/off switch survives a refresh. New roles start switched on.
   const { error } = await db.from('raffle_roles').upsert(
-    roleOrder.map((role, i) => ({ role, sort: i, attendee_count: counts.get(role) ?? 0 })), { onConflict: 'role' });
+    roleOrder.map((r, i) => ({ role: r.role, kind: r.kind, label: r.label, sort: i, attendee_count: counts.get(r.role) ?? 0 })), { onConflict: 'role' });
   if (error) throw new Fail(500, error.message);
 
   await db.from('raffle_settings').update({ last_sync_at: started, last_sync_count: people.length }).eq('id', 1);
-  return { count: people.length, roles: roleOrder.map((role) => ({ role, count: counts.get(role) ?? 0 })), missingNames: people.filter((p) => !p.name).length, ...extra };
+  // One entry per person: rows with the same person code count once in the draw.
+  const persons = new Set(people.map((p) => p.person_key ?? `${p.role}:${p.attendee_id}`)).size;
+  return { count: people.length, persons, roles: roleOrder.map((r) => ({ ...r, count: counts.get(r.role) ?? 0 })),
+    missingNames: people.filter((p) => !p.name).length, ...extra };
 }
 
 // ------------------------------------------------------------------ entry
@@ -346,6 +445,7 @@ Deno.serve(async (req) => {
       case 'sync': return json(await sync());
       case 'apikey': return json(await saveKey(body.key));
       case 'presence': return json(await savePresence(body.presence));
+      case 'workshops': return json(await saveWorkshops(body.on));
       default: throw new Fail(400, 'Unknown action.');
     }
   } catch (e) {
